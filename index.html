@@ -58,7 +58,7 @@ button:focus-visible{outline:3px solid #1d56c9;outline-offset:2px}
 <script>
 {
 const $=i=>document.getElementById(i);
-const VERSION='3';
+const VERSION='4';
 /* ---------- colours: index 0 is empty ---------- */
 const BASE=['','#e8395f','#ff9850','#ffd84f','#55b972','#4f7fe3','#7fdcea','#fff1dc','#ff9ac8','#a5593a','#a274e0','#44337a'];
 const C={r:1,o:2,y:3,g:4,b:5,c:6,w:7,p:8,m:9,v:10,k:11};
@@ -170,7 +170,7 @@ const reachable=(g,x,ok)=>{for(let r=1;r<=REACH;r++){const i=(H-r)*W+x,c=g[i]>>3
 const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
 /* ---------- level builder ---------- */
-let SEED=[{},{4:[2,0],8:[1,0],13:[1,0],23:[1,0]},{0:[3,1],1:[2,0],2:[2,0],8:[6,0],9:[2,1],10:[3,0],11:[1,0],12:[1,0],15:[1,0],16:[1,0],19:[1,0],21:[1,0],23:[1,1]}]; // default [0,0]; every recipe was played through by the test driver
+let SEED=[{},{4:[2,0],8:[1,0],13:[1,0],23:[1,0]},{0:[3,1],1:[2,0],2:[2,0],8:[6,0],9:[2,1],10:[3,0],12:[1,0],14:[1,0],15:[1,0],19:[1,0],21:[1,0],23:[1,1]}]; // default [0,0]; every recipe was played through by the test driver
 const GX=10,GY=10,CELL=38,LX=40,LY=422;
 const DIR=[[0,-1],[1,0],[0,1],[-1,0]];
 function build(level,diff,[seed,extra]=recipe(level,diff)){
@@ -245,7 +245,7 @@ const jokers=(l,d)=>d===0?+(l%4===2):d===1?+(l%3===1):[2,1,0][l%3];
 function fresh(l,d,rec){const b=build(l,d,rec);flip=0;
   return{g:b.g,buses:b.buses,max:b.slots,plus:Math.min(DIFF[d].plus,MAXS-b.slots),phase:0,left:W*H,moving:1,done:0,tick:0,joker:jokers(l,d)}}
 /* a running game survives closing the page */
-const pack=o=>({...o,g:String.fromCharCode(...o.g)}),unpack=o=>({...o,g:Uint8Array.from(o.g,c=>c.charCodeAt(0))});
+const pack=o=>({...o,g:String.fromCharCode(...o.g)}),unpack=o=>{for(const b of o.buses)if(b.path||b.mode==='merge'&&!b.T){delete b.path;b.mode='way';b.slot=null;b.rem=0;b.sp=4;b.d=b.d|0}return{...o,g:Uint8Array.from(o.g,c=>c.charCodeAt(0))}};
 function keepGame(){try{if(!S||S.done===1||!S.buses.some(b=>b.mode!=='lot'))return;
   localStorage.setItem('rekas-spiel',JSON.stringify({k:key(level,diff),S:pack(S),pen,time,hist:hist.slice(-3).map(pack)}))}catch(e){}}
 function resume(){
@@ -254,6 +254,7 @@ function resume(){
 }
 function start(l){
   try{localStorage.removeItem('rekas-spiel')}catch(e){}hintId=-1;film=[];every=60;
+  if(recheck(l%PICS.length))return;
   level=l%PICS.length;COL=palette(level);mixLut();S=fresh(level,diff);pen=time=0;
   hist=[];parts=[];conf=[];hide();save();hud();
   if(S.joker)toast(S.joker>1?'Hier hast du zwei Regenbogenbusse. Sie nehmen jede Farbe.':'Hier hast du einen Regenbogenbus. Er nimmt jede Farbe.');
@@ -303,12 +304,19 @@ function think(){
   if(id==null)return toast(c.length?S.joker?'Ich finde keinen sicheren Weg. Zeit für den Regenbogenbus!':'Ich finde gerade keinen sicheren Weg. „Zurück“ oder „+1 Platz“ hilft.':'Gerade passt kein freier Bus. Warte kurz oder mach den Weg frei.');
   hintId=id;pen+=100;toast('Nimm den leuchtenden Bus. Der Tipp kostet 100 Punkte.');beep(880,.15,'sine',.1);
 }
+function recheck(l){ // own pictures made with an older version: buses move differently now
+  const f=PICS[l][1],d=diff;if(!own.includes(f)||f.ok?.[d]===4)return false;
+  const done=v=>{if(v)f.lv[d]=v;(f.ok=f.ok||[])[d]=4;try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){}};
+  if(solvable(l,d)){done();return false}
+  show('wait','<h2>Einen Moment</h2><p>Dein Bild wird an die neue Version angepasst …</p>');
+  tune(l,d,0).then(v=>{done(v);start(l)});return true;
+}
 async function tune(l,d,first){ // find a recipe that works
   for(let x=first;x<=MAXS-DIFF[d].slots;x++)for(let s=0;s<8;s++){await new Promise(r=>setTimeout(r));if(solvable(l,d,[s,x]))return[s,x]}
   return null;
 }
 const inUse=()=>S.buses.filter(b=>!b.joker&&(b.mode==='way'||b.mode==='merge'||b.mode==='road')).length;
-const occNow=()=>{const o=new Uint8Array(GX*GY);for(const b of S.buses)if(b.mode==='lot'||b.mode==='way'&&b.trav<b.len*CELL)for(const c of cellsOf(b))o[c[1]*GX+c[0]]=1;return o};
+const occNow=()=>{const o=new Uint8Array(GX*GY);for(const b of S.buses)if(b.mode==='lot')for(const c of cellsOf(b))o[c[1]*GX+c[0]]=1;return o};
 const mid=b=>b.d%2?[LX+(b.x+b.len/2)*CELL,LY+(b.y+.5)*CELL]:[LX+(b.x+.5)*CELL,LY+(b.y+b.len/2)*CELL];
 const snap=()=>{if(dry)return;hist.push(structuredClone(S));if(hist.length>40)hist.shift()};
 let slotShake=0;
@@ -318,22 +326,29 @@ function tap(b){
   if(!w.free){b.bump=1;b.reach=w.n*CELL+5;beep(150,.12,'square',.05);return false}
   if(inUse()>=S.max){slotShake=1;beep(110,.2,'square',.05);return false}
   snap();
-  const [x,y]=mid(b),L=20,Rr=VW-20,B=VH-24,p=[[x,y]];
-  if(b.d===0)p.push([x,LANE]);
-  if(b.d===1)p.push([Rr,y],[Rr,LANE]);
-  if(b.d===3)p.push([L,y],[L,LANE]);
-  if(b.d===2){const s=x<VW/2?L:Rr;p.push([x,B],[s,B],[s,LANE])}
-  p.push([VW/2,LANE]);
-  let rem=0;for(let i=1;i<p.length;i++)rem+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);
+  const [x,y]=mid(b),rem=Math.max(0,[y-LY-18,LX+GX*CELL-18-x,LY+GY*CELL-18-y,x-LX-18][b.d]); // up to the edge of the lot
   if(b.id===hintId&&!dry)hintId=-1;
-  Object.assign(b,{mode:'way',path:p,seg:0,rem,trav:0,side:p[p.length-2][0]<VW/2?-1:1,px:x,py:y,ang:b.d*Math.PI/2});
-  beep(420,.09,'triangle',.12);beep(560,.12,'triangle',.1,.07);if(!dry){hud();keepGame()}return true;
+  Object.assign(b,{mode:'way',rem,sp:3,px:x,py:y,ang:b.d*Math.PI/2});
+  puff(x-DIR[b.d][0]*b.len*17,y-DIR[b.d][1]*b.len*17,3);slide(170,340,.16,.07);if(!dry){hud();keepGame()}return true;
 }
-const ringX=i=>((S.phase+i*RING/NR)%RING)-35;
+/* where a bus sweeps through the lot; crossing buses wait for each other */
+const sweep=b=>{const l=b.len*CELL/2,w=CELL/2-3,f=l+b.rem,[dx,dy]=DIR[b.d];return[b.px-(dx?dx>0?l:f:w),b.py-(dy?dy>0?l:f:w),b.px+(dx?dx>0?f:l:w),b.py+(dy?dy>0?f:l:w)]};
+const crossed=b=>{const p=sweep(b);return S.buses.some(o=>{if(o===b||o.mode!=='way'||o.d%2===b.d%2||o.sp<=3)return false;const q=sweep(o);return p[0]<q[2]&&q[0]<p[2]&&p[1]<q[3]&&q[1]<p[3]})};
+let puffs=[],chain=0,chainT=0;
+function puff(x,y,n){if(dry||calm)return;for(let i=0;i<n;i++)puffs.push({x:x+(Math.random()-.5)*14,y:y+(Math.random()-.5)*8,vx:(i-(n-1)/2)*.9,vy:-.3-Math.random()*.5,t:0,r:4+Math.random()*4})}
+/* the free ring place that is closest when the bus comes down */
+function landing(b,v){
+  let best=null,bs=1e9;
+  for(let i=0;i<NR;i++){if(S.buses.some(o=>o!==b&&o.slot===i&&o.mode!=='gone'))continue;
+    let T=30,x;for(let k=0;k<2;k++){x=ringX(i,v*T);T=Math.round(20+Math.hypot(x-b.px,ROAD-b.py)/32)}
+    x=ringX(i,v*T);if(x<36||x>VW-50)continue;const q=Math.abs(x-b.px)+Math.max(0,x-300)*.6;if(q<bs){bs=q;best={slot:i,T}}}
+  return best;
+}
+const ringX=(i,ahead=0)=>((S.phase+ahead+i*RING/NR)%RING)-35;
 function sendJoker(){
   if(S.done===1||!S.joker||S.buses.some(b=>b.joker&&['way','merge','road'].includes(b.mode)))return;
-  snap();S.joker--;S.done=0;const x=VW-20,y=VH+50;
-  S.buses.push({joker:1,c:0,len:3,id:1000+S.tick,fill:0,cap:Math.min(260,S.left),mode:'way',path:[[x,y],[x,LANE],[VW/2,LANE]],seg:0,px:x,py:y,ang:0,rem:y-LANE+x-VW/2,trav:999,side:1});
+  snap();S.joker--;S.done=0;const x=VW/2,y=VH+60;
+  S.buses.push({joker:1,c:0,len:3,id:1000+S.tick,fill:0,cap:Math.min(260,S.left),mode:'way',d:0,rem:110,sp:6,px:x,py:y,ang:0});
   [523,659,784,988].forEach((f,i)=>beep(f,.12,'triangle',.12,i*.07));hide();hud();keepGame();
 }
 function relieve(c){ // a grain taken by the rainbow bus is one less for the last bus of that colour
@@ -341,45 +356,37 @@ function relieve(c){ // a grain taken by the rainbow bus is one less for the las
   if(!t)return;t.b.cap--;
   if(t.b.mode==='lot'&&!t.b.cap){const [x,y]=mid(t.b);t.b.mode='gone';if(!calm)for(let k=0;k<8;k++)conf.push({x,y,vx:(Math.random()-.5)*4,vy:-2-Math.random()*2,c:k%2?'#ffffff':COL[c],r:y+50})}
 }
+const pull=(x,b)=>{for(let y=H-1;y>=0;y--){const v=S.g[y*W+x]>>3;if(v&&(b.joker||v===b.c))return y*W+x}return -1};
 const lotEmpty=()=>!S.buses.some(b=>b.mode==='lot');
-const halfLen=b=>b.len*CELL/2-3;
 function tick(){
   if(!dry&&!S.done&&!lotEmpty())time++;
   S.tick++;
-  const rush=!S.buses.some(b=>b.mode==='lot')?1.8:1;
-  const v=2*rush;S.phase=(S.phase+v)%RING;
+  S.rush=lotEmpty()?Math.min(1.6,(S.rush||1)+.006):1; // last lap: gently faster
+  const v=2*S.rush,last=lotEmpty()&&!S.buses.some(b=>b.mode==='way'||b.mode==='merge');S.phase=(S.phase+v)%RING;
   if(!dry){shoot();if(S.tick%300===0)keepGame()}
   if(S.moving||S.dirty){S.dirty=0;S.moving=fall(S.g)}
   for(const b of S.buses){
     if(b.bump){b.bump+=1;if(b.bump>22)b.bump=0}
     if(b.mode==='way'){
-      // queue: keep a gap to every bus that is closer to the junction
-      let stop=0;
-      for(const o of S.buses)if(o!==b){
-        if(o.mode==='way'&&(o.rem<b.rem||o.rem===b.rem&&o.id<b.id))stop=Math.max(stop,(o.side===b.side?o.rem:0)+halfLen(o)+halfLen(b)+8);
-        else if(o.mode==='merge'&&o.t<.65)stop=Math.max(stop,halfLen(b)+34)}
-      let step=Math.min(9,b.rem-stop);
-      while(step>1e-6&&b.seg<b.path.length-1){
-        const q=b.path[b.seg+1],dx=q[0]-b.px,dy=q[1]-b.py,d=Math.hypot(dx,dy);
-        if(d>.1){let t=Math.atan2(dx,-dy)-b.ang;t=Math.atan2(Math.sin(t),Math.cos(t));b.ang+=t*.3}
-        const m=Math.min(d,step);if(d<=step){b.px=q[0];b.py=q[1];b.seg++}else{b.px+=dx/d*m;b.py+=dy/d*m}
-        b.rem-=m;b.trav+=m;step-=m}
-      if(b.seg>=b.path.length-1){ // at the junction: wait for a real gap in the ring
-        b.rem=0;const at=VW/2-v*26;
-        for(let i=0;i<NR;i++){const x=ringX(i);if(x<=at&&x>at-v&&!S.buses.some(o=>o.slot===i&&(o.mode==='merge'||o.mode==='road'||o.mode==='leave'))){b.slot=i;b.mode='merge';b.t=0;b.a0=Math.atan2(Math.sin(b.ang),Math.cos(b.ang));break}}
-      }
-    }else if(b.mode==='merge'){
-      b.t=Math.min(1,b.t+1/26);const e=b.t*b.t*(3-2*b.t);
-      b.px=VW/2+(ringX(b.slot)-VW/2)*e;b.py=LANE+(ROAD-2-LANE)*e;b.ang=b.t<.45?b.a0*(1-b.t/.45):(b.t-.45)/.55*Math.PI/2;
-      if(b.t>=1)b.mode='road';
+      if(b.sp<=3&&crossed(b))continue;
+      b.sp=Math.min(17,b.sp+1.1);const m=Math.min(b.sp,b.rem);b.px+=DIR[b.d][0]*m;b.py+=DIR[b.d][1]*m;b.rem-=m;
+      if(b.rem<=0){const l=landing(b,v);
+        if(l){Object.assign(b,l,{mode:'merge',t:0,x0:b.px,y0:b.py,a0:b.d===3?-Math.PI/2:b.d*Math.PI/2});puff(b.px,b.py,4);slide(330,760,.24,.08)}}
+    }else if(b.mode==='merge'){ // the leap: a curve that starts in driving direction and follows its place on the road
+      b.t=Math.min(1,b.t+1/b.T);const t=b.t,q=1-t,x=ringX(b.slot,v*q*b.T),cx=b.x0+DIR[b.d][0]*46,cy=b.y0+DIR[b.d][1]*46;
+      b.px=q*q*b.x0+2*q*t*cx+t*t*x;b.py=q*q*b.y0+2*q*t*cy+t*t*(ROAD-6);
+      const k=Math.min(1,t/.55),e=k*k*(3-2*k);b.ang=b.a0+(Math.PI/2-b.a0)*e;
+      if(t>=1){b.mode='road';b.land=1;b.px=ringX(b.slot);
+        if(!dry){puff(b.px-20,ROAD+14,3);puff(b.px+20,ROAD+14,3);chain=S.tick-chainT<75&&S.tick>=chainT?Math.min(7,chain+1):0;chainT=S.tick;
+          slide(210,70,.12,.2);beep([523,587,659,784,880,1047,1175,1319][chain],.16,'triangle',.13,.03);if(sound)buzz(12)}}
     }else if(b.mode==='road'){
-      b.px=ringX(b.slot);
+      b.px=ringX(b.slot);if(b.land&&++b.land>26)b.land=0;
       const a=Math.max(0,Math.round((b.px-32-SX)/SC)),z=Math.min(W,Math.round((b.px+32-SX)/SC));
       let got=0;
-      for(let x=a;x<z&&b.fill<b.cap;x++){if((x+S.tick)%2)continue;const i=reachable(S.g,x,c=>b.joker||c===b.c);
+      for(let x=a;x<z&&b.fill<b.cap;x++){if((x+S.tick)%2)continue;const i=last?pull(x,b):reachable(S.g,x,c=>b.joker||c===b.c);
         if(i>=0){const col=S.g[i]>>3;if(b.joker)relieve(col);S.dirty=1;S.g[i]=0;b.fill++;S.left--;got++;
-          if(!dry&&parts.length<260)parts.push({x:SX+x*SC,y:SB,tx:(Math.random()-.5)*26-4,b:b.id,t:0,c:col})}}
-      if(got&&S.tick%5===0)beep(700+b.fill/b.cap*500+Math.random()*80,.03,'sine',.025);
+          if(!dry&&parts.length<260)parts.push({x:SX+x*SC,y:last?SY+(i/W|0)*SC:SB,tx:(Math.random()-.5)*26-4,b:b.id,t:0,c:col})}}
+      if(got&&S.tick%5===0)beep(700+b.fill/b.cap*500+Math.random()*80+(S.left<500?(500-S.left)*1.4:0),.03,'sine',S.left<500?.045:.025);
       if(b.fill>=b.cap){b.mode='leave';b.t=0;if(!dry&&!calm)for(let k=0;k<7;k++)conf.push({x:b.px,y:ROAD-14,vx:(Math.random()-.5)*4,vy:-2-Math.random()*2.5,c:b.joker?BASE[1+k]:k%2?'#ffffff':COL[b.c],r:ROAD+30});beep(660,.1,'triangle',.12);beep(880,.1,'triangle',.12,.09);beep(1100,.16,'triangle',.12,.18);if(!dry)hud()}
     }else if(b.mode==='leave'){b.px=ringX(b.slot);b.t+=1/22;if(b.t>=1){b.mode='gone';b.slot=null}}
   }
@@ -399,6 +406,13 @@ function beep(f,d,type,vol,wait=0){
   const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+wait;
   o.type=type;o.frequency.value=f;v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.0001,t+d);
   o.connect(v).connect(ac.destination);o.start(t);o.stop(t+d);
+}
+
+const buzz=p=>{if(navigator.userActivation?.hasBeenActive)navigator.vibrate?.(p)};
+function slide(f,to,d,vol){ // gliding tone for take-off and landing
+  if(dry||!sound||!ac)return;
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d);
 }
 
 /* ---------- drawing ---------- */
@@ -465,10 +479,10 @@ function scene(){
   // road
   X.fillStyle='#e7a9cb';X.fillRect(0,SB+14,VW,VH);
   X.fillStyle='#a86a9d';X.fillRect(0,SB+14,VW,74);
-  X.fillStyle='#fff0f7';X.fillRect(0,SB+14,VW,3);X.fillRect(0,SB+86,VW/2-34,3);X.fillRect(VW/2+34,SB+86,VW/2,3);
+  X.fillStyle='#fff0f7';X.fillRect(0,SB+14,VW,3);X.fillRect(0,SB+86,VW,3);
   X.setLineDash([16,14]);X.strokeStyle='#f3cfe6';X.lineWidth=2.5;X.beginPath();X.moveTo(0,ROAD+22);X.lineTo(VW,ROAD+22);X.stroke();X.setLineDash([]);
   // lot
-  X.fillStyle='#f6c6dc';X.fillRect(0,SB+89,VW,VH);X.fillStyle='#a86a9d';X.fillRect(VW/2-34,SB+84,68,8);
+  X.fillStyle='#f6c6dc';X.fillRect(0,SB+89,VW,VH);
   rr(LX-4,LY-2,GX*CELL+8,GY*CELL+6,14,'#ffdcea');
 }
 const BOW=['#e8395f','#ff9850','#ffd84f','#55b972','#4f7fe3','#a274e0'];
@@ -476,9 +490,9 @@ function topBus(b){ // seen from above, nose up
   const h=b.len*CELL-6,w=28,c=b.joker?'#ffffff':COL[b.c];let x,y,a;
   if(b.mode==='lot'){[x,y]=mid(b);a=b.d*Math.PI/2;if(b.bump){const k=Math.sin(b.bump/22*Math.PI)*Math.min(b.reach,26);x+=DIR[b.d][0]*k;y+=DIR[b.d][1]*k}}
   else{x=b.px;y=b.py;a=b.ang}
-  X.save();X.translate(x+2,y+5);X.rotate(a);rr(-w/2,-h/2,w,h,8,'#3b2a4d44');X.restore();
+  if(b.mode!=='merge'){X.save();X.translate(x+2,y+5);X.rotate(a);rr(-w/2,-h/2,w,h,8,'#3b2a4d44');X.restore()}
   X.save();X.translate(x,y);X.rotate(a);
-  if(b.mode==='merge')X.scale(1,1+(64/h-1)*b.t);
+  if(b.mode==='way'&&b.sp&&!calm){const k=b.sp/17;X.scale(1-.1*k,1+.12*k)}
   if(b.mode==='lot'&&b.id===hintId){const g=3+Math.sin(performance.now()/130)*2.5;rr(-w/2-4-g,-h/2-4-g,w+8+g*2,h+8+g*2,14,'#fff');rr(-w/2-2-g/2,-h/2-2-g/2,w+4+g,h+4+g,12,'#ffb400')}
   rr(-w/2-2,-h/2+9,w+4,8,3,'#2d2740');rr(-w/2-2,h/2-17,w+4,8,3,'#2d2740');
   rr(-w/2,-h/2,w,h,8,tone(c,-.28));rr(-w/2+1.5,-h/2+1,w-3,h-4,7,c);
@@ -492,10 +506,19 @@ function topBus(b){ // seen from above, nose up
   X.lineJoin='round';X.lineWidth=3;X.strokeStyle=tone(c,-.45);X.stroke();X.fillStyle='#fff';X.fill();
   X.restore();
 }
+function leap(b){ // in the air: the bus turns, then rolls from its roof onto its wheels
+  const t=b.t,z=calm?0:Math.sin(Math.PI*t),far=Math.hypot(b.px-b.x0,ROAD-b.y0),h=b.len*CELL-6,k=Math.min(1,Math.max(0,(t-.42)/.3)),roll=k*Math.PI/2;
+  X.fillStyle=`rgba(59,42,77,${.3-.16*z})`;X.beginPath();X.ellipse(b.px,b.py+12+10*t,34-8*z,12-7*t,0,0,7);X.fill();
+  X.save();X.translate(b.px,b.py-z*(26+Math.min(60,far*.14)));X.scale(1+.32*z,1+.32*z);X.translate(-b.px,-b.py);
+  if(k<1){X.save();X.translate(b.px,b.py);X.rotate(b.ang);X.scale(Math.cos(roll),1+(64/h-1)*k);topBus({...b,px:0,py:0,ang:0});X.restore()}
+  if(k>0){X.save();X.translate(b.px,b.py);X.rotate(-.22*Math.sin((t-.42)/.58*Math.PI*2));X.scale(1,Math.sin(roll));sideBus({...b,px:0,at:-6,air:1});X.restore()}
+  X.restore();
+}
 function sideBus(b){ // on the road: open-top bus with its load
-  const c=b.joker?'#ff9ac8':COL[b.c],x=b.px,y=b.at||ROAD-6,f=b.cap?b.fill/b.cap:1;
+  const c=b.joker?'#ff9ac8':COL[b.c],x=b.px,y=b.at??ROAD-6,f=b.cap?b.fill/b.cap:1;
   X.save();X.translate(x,y);if(b.mode==='leave'){const k=1-b.t*b.t;X.translate(0,-b.t*16);X.scale(k,k);X.globalAlpha=k}
-  X.fillStyle='#3b2a4d55';X.beginPath();X.ellipse(0,21,34,4,0,0,7);X.fill();
+  if(!b.air){X.fillStyle='#3b2a4d55';X.beginPath();X.ellipse(0,21,34,4,0,0,7);X.fill()}
+  if(b.land&&!calm){const q=Math.exp(-b.land/7)*Math.cos(b.land*.52)*.34;X.translate(0,23);X.scale(1+q*.6,1-q);X.translate(0,-23)}
   if(f>0){X.fillStyle=tone(c,.12);X.beginPath();X.moveTo(-29,2);X.quadraticCurveTo(-6,2-26*f,17,2);X.closePath();X.fill()}
   rr(-32,-4,64,22,5,tone(c,-.25));rr(-32,-4,64,18,5,c);if(b.joker)BOW.forEach((q,i)=>{X.fillStyle=q;X.fillRect(-29+i*7.4,-3,7.6,16)});
   rr(15,-17,18,33,6,c);rr(20,-13,11,12,3,'#bfe9f7');rr(20,-13,11,4,2,'#eefaff');
@@ -514,15 +537,19 @@ function draw(){
   for(const [c,x] of chips){X.fillStyle=COL[c];X.strokeStyle='#fff';X.lineWidth=2;X.beginPath();X.arc(x,SB+5,8.5,0,7);X.fill();X.stroke();sym(c,x,SB+5,.8)}
   for(const b of S.buses)if(b.mode==='lot')topBus(b);
   for(const b of S.buses)if(b.mode==='road'||b.mode==='leave')sideBus(b);
-  for(const b of S.buses)if(b.mode==='way'||b.mode==='merge')topBus(b);
+  for(const b of S.buses)if(b.mode==='way')topBus(b);
+  puffs=puffs.filter(p=>{p.t+=.045;p.x+=p.vx;p.y+=p.vy;if(p.t>=1)return false;X.globalAlpha=.75*(1-p.t);X.fillStyle='#fff';X.beginPath();X.arc(p.x,p.y,p.r*(.6+p.t*1.1),0,7);X.fill();return true});X.globalAlpha=1;
+  for(const b of S.buses)if(b.mode==='merge')leap(b);
   parts=parts.filter(p=>{p.t+=.07;const b=S.buses.find(q=>q.id===p.b);if(p.t>=1||!b)return false;
     X.fillStyle=COL[p.c];X.fillRect(p.x+(b.px+p.tx-p.x)*p.t*p.t,p.y+(ROAD-9-p.y)*p.t,3.4,3.4);return true});
-  conf=conf.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.12;X.fillStyle=p.c;X.save();X.translate(p.x,p.y);X.fill(deco);X.restore();return p.y<(p.r||VH)});
+  conf=conf.filter(p=>{if(p.w>0){p.w--;return true}p.x+=p.vx;p.y+=p.vy;p.vy+=.12;X.fillStyle=p.c;X.save();X.translate(p.x,p.y);X.fill(deco);X.restore();return p.y<(p.r||VH)});
 }
-let last=0,acc=0;
+let last=0,acc=0,pace=1;
 function loop(t){
-  acc+=Math.min(100,t-last);last=t;
-  if(!overlay||overlay==='win'||overlay==='lose')while(acc>=16.6){tick();acc-=16.6;for(let k=0;k<3&&!S.done&&lotEmpty();k++)tick()}else acc=0; // nothing left to tap: four times as fast
+  // nothing left to tap: speed glides up, and eases off again for the last grains
+  const aim=S.done||!lotEmpty()?1:S.left<120?1:1.3;pace+=(aim-pace)*.03;
+  acc+=Math.min(100,t-last)*pace;last=t;
+  if(!overlay||overlay==='win'||overlay==='lose')while(acc>=16.6){tick();acc-=16.6}else acc=0;
   if(slotShake>0){slotShake-=.05;$('slots').style.transform=`translateX(${Math.sin(slotShake*30)*5*Math.max(0,slotShake)}px)`}
   draw();requestAnimationFrame(loop);
 }
@@ -546,13 +573,14 @@ const score=()=>{const base=[1000,2000,3000][diff],par=S.buses.length*9;return M
 function win(){
   const got=score(),k=key(level,diff),old=best[k]||0,record=got>old;if(record)best[k]=got;const was=total;total+=got;hist=[];try{localStorage.removeItem('rekas-spiel')}catch(e){}
   const fresh=[...SKINS.map(a=>['Busse',a]),...FRAMES.map(a=>['Rahmen',a])].filter(([,a])=>a[1]>was&&a[1]<=total).map(([t,a])=>t+' „'+a[0]+'“');
-  won[key(level,diff)]=1;save();[523,659,784,1047].forEach((f,i)=>beep(f,.25,'triangle',.14,i*.12));
-  if(!calm)for(let i=0;i<120;i++)conf.push({x:VW/2,y:260,vx:(Math.random()-.5)*11,vy:-Math.random()*9,c:COL[1+i%(COL.length-1)]});
+  won[key(level,diff)]=1;save();[523,587,659,784,880,1047,1175,1319].forEach((f,i)=>beep(f,.3,'triangle',.11,i*.075));[523,659,784,1047].forEach(f=>beep(f,1.1,'triangle',.08,.68));if(sound)buzz([15,60,15,60,40]);
+  if(!calm)for(let i=0;i<64;i++)conf.push({x:SX+6+(i>>1)*11.2,y:SB-4,vx:(Math.random()-.5)*1.2,vy:-5.6-Math.random()*2.6,w:(i>>1)*1.6,c:COL[1+(i>>1)%(COL.length-1)]});
+  if(!calm)for(let i=0;i<110;i++)conf.push({x:VW/2,y:200,w:56,vx:(Math.random()-.5)*11,vy:-Math.random()*9,c:COL[1+i%(COL.length-1)]});
   const at=S;setTimeout(()=>{if(S!==at)return;
     show('win','<h2>'+(level?'Bild abgetragen!':'I love you, Reka')+'</h2><canvas></canvas><p><b class="big">'+pts(got)+' Punkte</b><br>'+(record?(old?'Neuer Bestwert! Vorher '+pts(old):'Dein erster Bestwert für '+DIFF[diff].n):'Bestwert: '+pts(old))+'<br>Gesamt: '+pts(total)+(fresh.length?'<br><b>Neu freigeschaltet: '+fresh.join(', ')+'</b>':'')+'</p><div class="row"><button class="go" id="oNext">Nächstes Bild</button><button id="oPick">Bilder</button><button id="oAgain">Nochmal</button>'+(fresh.length?'<button id="oShop">Sammlung</button>':'')+'</div>');
     const pic=$('box').querySelector('canvas');playFilm(pic,level>0);
     if(fresh.length)$('oShop').onclick=shop;
-    $('oNext').onclick=()=>start(level+1);$('oPick').onclick=()=>{pick=diff;album()};$('oAgain').onclick=()=>start(level)},level?1300:3600);
+    $('oNext').onclick=()=>start(level+1);$('oPick').onclick=()=>{pick=diff;album()};$('oAgain').onclick=()=>start(level)},level?2100:4000);
 }
 const on=(c,w,h,fn)=>{c.width=w;c.height=h;const k=X;X=c.getContext('2d');try{fn()}finally{X=k}};
 function shop(){
@@ -617,7 +645,7 @@ function maker(file){
     $('fZoom').oninput=e=>{z=+e.target.value;paint()};$('fWb').onchange=paint;$('oBack').onclick=()=>{URL.revokeObjectURL(url);album()};
     $('oOk').onclick=async()=>{
       clearTimeout(timer);prev();for(const b of $('box').querySelectorAll('button,input'))b.disabled=true;c.onpointerdown=null;
-      const f={n:$('fName').value.trim()||'Mein Bild',id:'e'+Date.now(),...res,lv:[]},i=PICS.push([f.n,f])-1;
+      const f={n:$('fName').value.trim()||'Mein Bild',id:'e'+Date.now(),...res,lv:[],ok:[4,4,4]},i=PICS.push([f.n,f])-1;
       for(let d=0;d<3;d++){$('msg').textContent=`Level wird gebaut und probegespielt: ${DIFF[d].n} …`;await new Promise(r=>setTimeout(r,30));f.lv[d]=await tune(i,d,0)}
       if(f.lv.some(v=>!v)){PICS.pop();delete cache[i];for(const b of $('box').querySelectorAll('button,input'))b.disabled=false;$('msg').textContent='Aus diesem Ausschnitt wird kein lösbares Level. Zoom näher heran oder wähle einen ruhigeren Ausschnitt.';return}
       own.push(f);let kept=true;try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){kept=false}
