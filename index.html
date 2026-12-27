@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Rekas Sandbus</title>
+<meta name="claude:search" content="A sand and bus puzzle game in German. The player taps toy buses in a parking lot; each drives off along its arrow, circles under a picture made of coloured sand and collects the grains of its own colour until the picture is gone. Playful pink look with flowers and hearts, many pictures to choose from, three difficulty levels, and a tool that turns an own photo into a level. Similar to bus jam, parking jam and sand sorting games.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffd3e4">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Sandbus">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Pacifico&display=swap">
+<style>
+:root{color-scheme:light;--ink:#5a2450;--btn:#fff;--go:#d62f73}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:linear-gradient(#ffd3e4,#e9c8f5);color:var(--ink);font:600 16px/1.3 "Baloo 2",ui-rounded,"Arial Rounded MT Bold",sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#app{height:100%;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);display:flex;flex-direction:column;align-items:center}
+header,footer{width:min(100%,480px);height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px}
+h1{font:400 22px/1.6 Pacifico,"Baloo 2",cursive;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage{flex:1;min-height:0;width:100%;display:grid;place-items:center}
+canvas{display:block}
+#c{cursor:pointer;border-radius:20px;touch-action:manipulation}
+button{font:inherit;color:inherit;min-height:44px;min-width:44px;border:0;border-radius:14px;background:var(--btn);padding:4px 14px;box-shadow:0 3px 0 #e39abb;cursor:pointer}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 #e39abb}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid #1d56c9;outline-offset:2px}
+.go{background:var(--go);color:#fff;box-shadow:0 3px 0 #96184b}
+#slots{flex:1;font-weight:800;font-size:18px}
+#ov{position:fixed;inset:0;background:#5a2450bf;display:none;place-items:center;padding:16px;overflow:auto}
+#ov.on{display:grid}
+#box{background:#fff0f6;border-radius:24px;padding:22px;width:min(100%,430px);text-align:center}
+#box h2{font:400 32px/1.4 Pacifico,"Baloo 2",cursive;margin:0 0 8px}
+#box p{margin:0 0 16px}
+#box .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#box>canvas{width:100%;border-radius:12px;margin-bottom:14px}
+#album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+#album button{padding:5px;background:#fff;font-size:14px}
+#album canvas{width:100%;border-radius:9px}
+#album button{line-height:1.2;padding-bottom:7px}#album span{display:block;color:var(--go);font-size:15px;letter-spacing:2px}
+#diff{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}#diff [aria-pressed=true]{background:var(--go);color:#fff;box-shadow:0 3px 0 #96184b}
+#box i{font-style:normal}#crop{touch-action:none;cursor:grab}#prev{image-rendering:pixelated}
+.line{display:flex;align-items:center;gap:10px;min-height:44px;text-align:left}.line input[type=range]{flex:1;accent-color:var(--go);height:44px}.line input[type=checkbox]{width:24px;height:24px;accent-color:var(--go)}.line input[type=text]{flex:1;font:inherit;font-size:16px;color:inherit;background:#fff;border:2px solid #e39abb;border-radius:12px;min-height:44px;padding:4px 12px}
+#album i{display:grid;place-items:center;aspect-ratio:100/76;border-radius:9px;background:#ffd3e4;color:var(--go);font-size:44px;font-weight:800}
+#box .big{font-size:30px;font-weight:800;color:var(--go);line-height:1.2}#album small{display:block;font-size:13px}
+#box .note{font-size:15px;margin-bottom:14px}
+</style></head><body>
+<div id="app">
+<header><h1 id="ttl">Rekas Sandbus</h1><button id="bAlbum" class="go">Bilder</button><button id="bSnd" aria-pressed="true">Ton an</button></header>
+<div id="stage"><canvas id="c" role="img" aria-label="Spielfeld: oben das Sandbild, in der Mitte die Straße, unten der Parkplatz mit Bussen"></canvas></div>
+<footer><span id="slots"></span><button id="bPlus">+1 Platz</button><button id="bUndo">Zurück</button><button id="bNew">Neu</button></footer>
+</div>
+<div id="ov" role="dialog" aria-modal="true"><div id="box"></div></div>
+<script>
+{
+const $=i=>document.getElementById(i);
+/* ---------- colours: index 0 is empty ---------- */
+const BASE=['','#e8395f','#ff9850','#ffd84f','#55b972','#4f7fe3','#7fdcea','#fff1dc','#ff9ac8','#a5593a','#a274e0','#44337a'];
+const C={r:1,o:2,y:3,g:4,b:5,c:6,w:7,p:8,m:9,v:10,k:11};
+const rgb=h=>h?[1,3,5].map(i=>parseInt(h.substr(i,2),16)):[0,0,0],RGB=BASE.map(rgb);
+let COL=BASE; // photos bring their own bus colours
+const tone=(h,f)=>{const a=[1,3,5].map(i=>parseInt(h.substr(i,2),16));return'rgb('+a.map(v=>Math.round(f<0?v*(1+f):v+(255-v)*f))+')'};
+const W=100,H=76;
+const lab=c=>{const l=c.map(v=>{v/=255;return v>.04045?((v+.055)/1.055)**2.4:v/12.92}),
+  f=[(.4124*l[0]+.3576*l[1]+.1805*l[2])/.9505,.2126*l[0]+.7152*l[1]+.0722*l[2],(.0193*l[0]+.1192*l[1]+.9505*l[2])/1.089].map(v=>v>.008856?Math.cbrt(v):7.787*v+16/116);
+  return[116*f[1]-16,500*(f[0]-f[1]),200*(f[1]-f[2])]};
+const d2=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
+const unlab=([l,a,b])=>{const y=(l+16)/116,f=[y+a/500,y,y-b/200].map(t=>t**3>.008856?t**3:(t-16/116)/7.787),X=f[0]*.9505,Y=f[1],Z=f[2]*1.089;
+  return[3.2406*X-1.5372*Y-.4986*Z,-.9689*X+1.8758*Y+.0415*Z,.0557*X-.204*Y+1.057*Z].map(v=>{v=Math.max(0,Math.min(1,v));return 255*(v>.0031308?1.055*v**(1/2.4)-.055:12.92*v)})};
+const GAP=27; // smallest allowed distance between two bus colours (CIELAB)
+function spread(pal){ // push similar colours apart so buses can be told from each other
+  let P=pal.map(h=>lab(rgb(h)));
+  for(let n=0;n<200;n++){let hit=0;
+    for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){let d=Math.sqrt(d2(P[i],P[j]));if(d>=GAP)continue;hit=1;
+      const v=d<1?[1,0,0]:P[i].map((q,k)=>(q-P[j][k])/d),m=(GAP+1-d)*.35;P[i]=P[i].map((q,k)=>q+v[k]*m);P[j]=P[j].map((q,k)=>q-v[k]*m)}
+    P=P.map(q=>lab(unlab([Math.max(7,Math.min(96,q[0])),q[1],q[2]])));if(!hit)break}
+  return P.map(q=>'#'+unlab(q).map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''));
+}
+
+/* ---------- pictures: [colour, svg path] in a 100 x 76 field ---------- */
+const circ=(x,y,r,s=r)=>`M${x-r} ${y}a${r} ${s} 0 1 0 ${2*r} 0a${r} ${s} 0 1 0 ${-2*r} 0z`;
+const rect=(x,y,w,h)=>`M${x} ${y}h${w}v${h}h${-w}z`;
+const dots=(a,r)=>a.map(q=>circ(q[0],q[1],q[2]||r)).join('');
+const petals=(x,y,r,n=5)=>Array.from({length:n},(_,i)=>{const a=i/n*6.283-1.57;return circ(x+Math.cos(a)*r,y+Math.sin(a)*r,r*.72)}).join('');
+const heart=(x,y,s)=>`M${x} ${y+s}C${x-s*1.7} ${y-s*.1} ${x-s*.9} ${y-s*1.25} ${x} ${y-s*.45}C${x+s*.9} ${y-s*1.25} ${x+s*1.7} ${y-s*.1} ${x} ${y+s}z`;
+const wreath=[[8,9,'r'],[25,8,'w'],[42,9,'v'],[59,8,'y'],[76,9,'p'],[92,10,'r'],[93,29,'v'],[92,48,'y'],[91,67,'p'],[74,68,'r'],[57,68,'w'],[40,68,'v'],[24,68,'y'],[8,67,'p'],[8,48,'r'],[7,28,'y']];
+/* a third entry is a stroke width instead of a fill */
+const PICS=[
+['Reka',[['g',rect(0,0,100,76)],...wreath.map(f=>[f[2],petals(f[0],f[1],5.2)]),['o',dots(wreath.filter(f=>f[2]!=='y'),2.9)],['r',dots(wreath.filter(f=>f[2]==='y'),2.9)],['p',circ(50,38,38,22)],['w',circ(50,38,35,19)],['r','M18.5 48V28H25Q32 28 32 34T25 40H18.5M26 40L33 48M38 42H49Q49 35 43.5 35T38 42T44 48.5Q47 48.5 49 46.5M55 27V48M65 35L55.5 42.5M58.5 41L66 48M81 35V48M81 41.5A5.5 6.5 0 1 1 70 41.5A5.5 6.5 0 1 1 81 41.5',4.6]]],
+['Herz',[['p',rect(0,0,100,76)],['w',dots([[10,12],[24,28],[8,40],[90,12],[78,26],[93,42],[14,64],[86,64],[50,8]],2.6)],['r',heart(50,38,33)],['p',heart(37,25,5)],['v',petals(28,62,6)+petals(72,62,6)],['y',petals(50,66,6)+circ(28,62,3.4)+circ(72,62,3.4)],['o',circ(50,66,3.4)],['g','M0 76V68Q10 60 18 76zM100 76V68Q90 60 82 76z']]],
+['Einhorn',[['c',rect(0,0,100,76)],['w',circ(14,14,11,5)+circ(24,18,10,5)],['p','M100 76V24Q84 8 62 14L54 30L66 76z'],['v','M100 50Q92 24 70 14L62 20Q82 34 82 76H100z'],['y','M76 76Q80 44 62 22L56 28Q70 44 66 76z'],['w','M50 22Q62 20 66 36Q70 56 72 76H40Q44 62 42 56Q34 62 22 62Q14 60 16 51Q30 42 36 30Q40 23 50 22z'],['p',circ(20,55,4.5)+circ(47,48,4.5,3)+'M54 26L60 8L66 28z'],['o','M42 25L34 2L51 21z'],['y','M39.5 17L45.5 14.5L48 18L41 21.5zM36.8 9L40.3 7.8L43 11.5L38.3 13.5z'],['k',circ(45,37,2.8,4)],['r',heart(10,36,5)+heart(24,34,3.5)]]],
+['Schmetterling',[['w',rect(0,0,100,76)],['g','M0 76V54Q14 58 20 76zM100 76V54Q86 58 80 76zM30 76Q50 62 70 76z'],['v','M48 36Q34 2 12 8Q2 18 14 38Q26 46 48 40zM52 36Q66 2 88 8Q98 18 86 38Q74 46 52 40z'],['p','M48 40Q24 42 22 56Q26 72 38 66Q48 56 48 40zM52 40Q76 42 78 56Q74 72 62 66Q52 56 52 40z'],['y',circ(24,21,7)+circ(76,21,7)+circ(34,56,5)+circ(66,56,5)],['r',circ(24,21,3)+circ(76,21,3)],['c',circ(36,32,3.5)+circ(64,32,3.5)],['k',circ(50,41,3,19)+'M49 24L38 8L41 7L51 23zM51 24L62 8L59 7L49 23z']]],
+['Cupcake',[['c',rect(0,0,100,76)],['w',dots([[10,12],[22,34],[8,54],[90,14],[80,36],[93,56]],3)],['v','M30 48H70L64 74H36z'],['w','M37 48H42L43.5 74H40zM47.5 48H52.5V74H47.5zM58 48H63L60 74H56.5z'],['p',circ(50,44,27,9)+circ(50,33,20,8.5)+circ(50,23,12,8)],['y',dots([[32,43],[48,46],[62,33],[52,24]],1.9)],['b',dots([[40,39],[58,42],[41,30]],1.9)],['r',circ(50,11,6.5)],['g','M50 6Q54 0 62 2Q58 8 50 6z']]],
+['Flamingo',[['c',rect(0,0,100,76)],['y',circ(20,20,13)],['b','M0 58Q12 54 25 58T50 58T75 58T100 58V76H0z'],['g','M84 60Q80 40 88 24Q90 42 90 60zM92 60Q91 44 99 34V60zM78 60Q74 48 78 38Q83 48 83 60z'],['r','M50 48V68H43M58 48L62 56L58 68H51',2.6],['p','M44 42Q30 34 40 24Q48 14 38 11Q33 10 31 15',6.5],['p','M36 42Q44 28 62 30Q76 32 84 44Q66 56 50 53Q38 50 36 42z'],['r','M52 40Q64 34 80 44Q64 50 52 40z'],['w','M28 12L36 16L30 22z'],['k','M27 17L32 19L27 27Q23 22 27 17z'+circ(37,11.5,1.5)]]],
+['Regenbogen',[['b',rect(0,0,100,76)],['r','M12 60A38 42 0 0 1 88 60',7],['o','M19 60A31 35 0 0 1 81 60',7],['y','M26 60A24 28 0 0 1 74 60',7],['g','M33 60A17 21 0 0 1 67 60',7],['v','M39.5 60A10.5 14.5 0 0 1 60.5 60',6.5],['w',circ(16,61,15,9)+circ(28,65,12,8)+circ(6,66,12,8)+circ(84,61,15,9)+circ(72,65,12,8)+circ(94,66,12,8)],['p',heart(14,62,5)+heart(86,62,5)+heart(50,66,7)],['y',dots([[10,14],[90,14],[24,8],[76,8]],2.4)]]],
+['Schloss',[['p',rect(0,0,100,76)],['y',circ(84,14,8)],['w',circ(14,18,11,5)+circ(24,22,9,4)],['g','M0 64Q26 54 50 62T100 60V76H0z'],['w',rect(28,38,44,30)+rect(18,30,14,38)+rect(68,30,14,38)+rect(42,24,16,30)],['v','M15 31L25 11L35 31zM65 31L75 11L85 31zM39 25L50 3L61 25z'],['r','M25 11V4L33 7L25 10zM75 11V4L83 7L75 10z'+heart(50,33,4)],['m','M43 68V56Q50 46 57 56V68z'],['b',rect(22,38,6,8)+rect(72,38,6,8)+rect(34,46,5,7)+rect(61,46,5,7)],['y','M43 68H57L64 76H36z']]],
+['Tulpen',[['y',rect(0,0,100,76)],['w',rect(0,60,100,16)],['g','M50 50V22M44 50Q38 36 27 28M56 50Q62 36 73 28M47 50Q42 36 38 18M53 50Q58 36 62 18',2.6],['g','M46 50Q26 50 18 38Q36 36 46 50zM54 50Q74 50 82 38Q64 36 54 50z'],['r','M42 8L46 12L50 6L54 12L58 8V20Q50 28 42 20zM18 18L22 21L26 16L30 21L34 18V28Q26 36 18 28z'],['p','M66 18L70 21L74 16L78 21L82 18V28Q74 36 66 28zM30 6L33.5 9L37 4L40.5 9L43 7V16Q36 23 30 16z'],['v','M57 7L60 9L63 4L66.5 9L70 6V16Q64 23 57 16z'],['c','M36 46H64Q60 54 65 62Q66 72 58 73H42Q34 72 35 62Q40 54 36 46z'],['b','M35 60H65.4L65.8 65H34.6z']]],
+['Kätzchen',[['v',rect(0,0,100,76)],['y',dots([[12,12],[88,14],[10,60],[91,56]],4)],['o','M20 44L22 6L42 20H58L78 6L80 44Q78 72 50 73Q22 72 20 44z'],['p','M27 26L27 15L37 22z'+circ(27,50,5,3.5)+circ(73,50,5,3.5)],['m',rect(48,19,4,10)+rect(40,21,3,8)+rect(57,21,3,8)],['w',circ(43,56,10,8)+circ(57,56,10,8)],['g',circ(37,39,6.5)+circ(63,39,6.5)],['k',circ(37,39,2.6,5)+circ(63,39,2.6,5)],['r','M45 50H55L50 56zM72 17L60 9V25zM72 17L84 9V25z'],['p',circ(72,17,3.6)]]],
+['Eiswaffel',[['p',rect(0,0,100,76)],['y',dots([[12,12],[88,16],[14,56],[86,60]],6)],['o','M30 40H70L50 75z'],['m','M38 41L56 62M52 41L62 52M62 41L44 62M48 41L38 52',2.4],['c',circ(37,32,14)],['w',circ(63,32,14)],['v',circ(50,20,13.5)],['y',rect(43,12,3,5)+rect(54,16,3,5)+rect(48,22,3,5)],['r',circ(50,6,5)]]],
+['Heißluftballon',[['c',rect(0,0,100,76)],['w',circ(16,20,12,6)+circ(26,24,11,5)+circ(84,38,12,6)+circ(76,42,10,4)],['g','M0 66Q22 50 48 65T100 60V76H0z'],['y','M50 3Q24 4 24 28Q26 42 43 54H57Q74 42 76 28Q76 4 50 3z'],['p','M50 3Q34 8 34 28Q36 42 46 54H43Q26 42 24 28Q24 4 50 3zM50 3Q66 8 66 28Q64 42 54 54H57Q74 42 76 28Q76 4 50 3z'],['v','M50 3Q43 12 44 28Q44 42 48.5 54H51.5Q56 42 56 28Q57 12 50 3z'],['r',heart(50,27,9)],['m',rect(43,58,14,11)+rect(43,53,1.8,6)+rect(55.2,53,1.8,6)]]],
+['Palmeninsel',[['p',rect(0,0,100,76)],['o',rect(0,24,100,30)],['y',circ(70,38,16)],['b',rect(0,46,100,30)],['y',rect(58,51,24,2.5)+rect(62,57,17,2.5)],['w','M4 70Q30 48 62 70z'],['m','M29 60Q32 38 40 22L45 24Q37 40 36 61z'],['g','M42 24Q28 8 12 22Q26 18 42 24zM42 24Q24 20 16 38Q28 26 42 24zM42 24Q46 4 66 12Q50 14 42 24zM42 24Q62 18 68 36Q56 26 42 24zM42 24Q54 28 54 44Q46 34 42 24z'],['r',circ(38,27,2.8)+circ(45,28,2.8)]]],
+['Clownfisch',[['b',rect(0,0,100,76)],['y','M0 66Q25 58 50 66T100 64V76H0z'],['g','M8 70Q2 56 9 46T8 26Q17 38 13 49T15 70zM88 70Q82 58 89 50T87 34Q97 44 93 54T96 70z'],['c',circ(80,10,4)+circ(87,20,3)+circ(76,22,2.5)],['o','M20 38Q38 12 62 20Q80 26 84 38Q78 52 60 57Q36 62 20 38zM28 38L8 22Q12 38 8 54zM40 22Q50 8 64 20zM44 56Q50 68 60 56z'],['w','M60 19.5Q54 38 59 57.5L68 54Q63 38 69 23zM36 23Q31 38 37 54L44 57.5Q39 38 44 18.5z'],['p',heart(22,12,6)],['k',circ(76,34,3.2)]]],
+['Segelboot',[['c',rect(0,0,100,76)],['o',circ(83,14,9)],['w',circ(16,15,9,5)+circ(25,17,9,5)],['b','M0 54Q12 48 25 54T50 54T75 54T100 54V76H0z'],['p','M52 6Q26 24 20 47H52z'],['w','M57 12Q76 28 80 47H57z'],['r','M12 51H88Q82 67 72 68H28Q17 66 12 51z'+heart(39,33,7)],['m',rect(52,3,4,48)],['y',circ(36,59,3)+circ(50,59,3)+circ(64,59,3)]]]
+];
+const FOTOS=window.FOTOS||[]; // optional fotos.js
+for(const f of FOTOS){f.pal=spread(f.pal);PICS.push([f.n,f])}
+let own=[];try{own=JSON.parse(localStorage.getItem('rekas-eigene')||'[]')}catch(e){}
+for(const f of own)PICS.push([f.n,f]);
+const recipe=(i,d)=>PICS[i][1].lv?.[d]||SEED[d]?.[i]||[0,0]; // [seed, extra road slots]
+const key=(i,d)=>(PICS[i][1].id||i)+'-'+d;
+const palette=i=>PICS[i][1].pal?['',...PICS[i][1].pal]:BASE;
+const DIFF=[{n:'Leicht',bus:14,slots:5,plus:3,jam:.1,t:'Wenige Busse, fast freie Fahrt'},{n:'Mittel',bus:21,slots:5,plus:2,jam:.9,t:'Mehr Busse, die sich zuparken'},{n:'Schwer',bus:29,slots:4,plus:1,jam:1.8,t:'Voller Parkplatz, weniger Straßenplätze'}];
+/* paint at 4x, take the majority colour per grain, fold tiny colours into neighbours */
+let cache={};
+function picture(i){
+  if(cache[i])return cache[i];
+  if(PICS[i][1].g)return cache[i]=Uint8Array.from(PICS[i][1].g,h=>parseInt(h,16));
+  const S=4,cv=document.createElement('canvas');cv.width=W*S;cv.height=H*S;
+  const x=cv.getContext('2d',{willReadFrequently:true});x.scale(S,S);
+  x.lineCap=x.lineJoin='round';
+  for(const [k,d,w] of PICS[i][1]){const q=new Path2D(d);if(w===undefined){x.fillStyle=BASE[C[k]];x.fill(q)}else if(w){x.strokeStyle=BASE[C[k]];x.lineWidth=w;x.stroke(q)}}
+  const px=x.getImageData(0,0,W*S,H*S).data,g=new Uint8Array(W*H),used=[...new Set(PICS[i][1].map(a=>C[a[0]]))];
+  for(let y=0;y<H;y++)for(let c=0;c<W;c++){
+    const n=new Uint8Array(12);
+    for(let a=0;a<S;a++)for(let b=0;b<S;b++){
+      const p=((y*S+a)*W*S+c*S+b)*4;let best=0,bd=1e9;
+      for(const u of used){const q=RGB[u],d=(q[0]-px[p])**2+(q[1]-px[p+1])**2+(q[2]-px[p+2])**2;if(d<bd){bd=d;best=u}}
+      n[best]++}
+    g[y*W+c]=n.indexOf(Math.max(...n));
+  }
+  const cnt=new Array(12).fill(0);g.forEach(v=>cnt[v]++);
+  for(let k=0;k<g.length;k++)if(cnt[g[k]]<40)g[k]=k%W?g[k-1]:used[0];
+  return cache[i]=g;
+}
+function paintGrid(cv,i){const g=picture(i),pal=palette(i);cv.width=W*2;cv.height=H*2;const x=cv.getContext('2d');for(let i=0;i<g.length;i++){x.fillStyle=tone(pal[g[i]],((i*7919)%5-2)*.045);x.fillRect(i%W*2,(i/W|0)*2,2,2)}}
+
+/* ---------- sand ---------- */
+let flip=0;
+function fall(g){ // grain = colour<<3 | shade
+  let moved=0;flip^=1;
+  for(let y=H-2;y>=0;y--)for(let k=0;k<W;k++){
+    const x=flip?k:W-1-k,i=y*W+x,v=g[i];
+    if(!v)continue;
+    if(!g[i+W]){g[i+W]=v;g[i]=0;moved++;continue}
+    if(y>H-5)continue;
+    for(const d of flip?[1,-1]:[-1,1]){const n=x+d;if(n<0||n>=W)continue;
+      if(!g[i+d]&&!g[i+d+W]&&!g[i+d+2*W]&&!g[i+d+3*W]){g[i+d+W]=v;g[i]=0;moved++;break}}
+  }
+  return moved;
+}
+let REACH=1; // how many rows deep a bus can suck: 1 for drawn pictures, more for finely mixed photos
+function exposed(g){const n=new Array(12).fill(0);for(let x=0;x<W;x++){let m=0;for(let r=1;r<=REACH;r++){const c=g[(H-r)*W+x]>>3;if(c&&!(m>>c&1)){m|=1<<c;n[c]++}}}return n}
+const reachable=(g,x,ok)=>{for(let r=1;r<=REACH;r++){const i=(H-r)*W+x,c=g[i]>>3;if(c&&ok(c))return i}return -1};
+const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+
+/* ---------- level builder ---------- */
+let SEED=[{},{0:[2,0],8:[1,0],13:[1,0]},{0:[3,1],9:[2,1],10:[3,0],11:[1,0]}]; // default [0,0]; every recipe was played through by the test driver
+const GX=10,GY=10,CELL=38,LX=40,LY=422;
+const DIR=[[0,-1],[1,0],[0,1],[-1,0]];
+function build(level,diff,[seed,extra]=recipe(level,diff)){
+  flip=0;REACH=PICS[level][1].pal?5:1;const D=DIFF[diff];
+  const pic=picture(level),slots=D.slots+extra,R=rng((PICS[level][1].id?7:level)*977+diff*131+seed*7919+5),g=new Uint8Array(W*H);
+  pic.forEach((v,i)=>g[i]=v<<3|(R()*5|0));
+  const cnt=new Array(12).fill(0);pic.forEach(v=>cnt[v]++);
+  const aim=D.bus,pool={};
+  for(let c=1;c<12;c++)if(cnt[c]){
+    const n=Math.max(1,Math.round(cnt[c]/(W*H)*aim)),len=Array.from({length:n},()=>cnt[c]<200||R()<.5?2:3),sum=len.reduce((a,b)=>a+b);
+    let rest=cnt[c];
+    pool[c]=len.map((l,i)=>{const cap=i===n-1?rest:Math.floor(cnt[c]*l/sum);rest-=cap;return{c,len:l,cap}});
+  }
+  // find a departure order that is proven to work with few slots
+  let order=null;
+  for(let t=0;t<24&&!order;t++)order=plan(g.slice(),pool,Math.min(slots,Math.max(3,slots-2+diff)+(t>>3)),t?R:()=>1,W*H/aim*1.7);
+  if(!order)throw Error('Kein Lösungsweg: Bild '+level);
+  // park in reverse order: every bus has a free way out once the earlier ones are gone
+  for(let t=0;t<60;t++){const lot=park(order,R,D.jam);if(lot)return{g,buses:lot,order,slots}}
+  throw Error('Parkplatz passt nicht: Bild '+level);
+}
+function plan(g,pool,K,R,big){
+  const left={},act=[],order=[];for(const c in pool)left[c]=pool[c].map(b=>({b:{...b},rest:b.cap}));
+  for(let t=0;t<20000;t++){
+    if(act.length<K){
+      const e=exposed(g);let best=0,bs=0;
+      for(const c in left)if(left[c].length&&e[c]&&!act.some(a=>a.b.c==c)){const s=e[c]*(.2+R());if(s>bs){bs=s;best=+c}}
+      if(best){const a=left[best].shift();act.push(a);order.push(a.b);if(order.length>32)return null}
+    }
+    let hit=0;
+    for(let x=0;x<W;x++){let a;const i=reachable(g,x,c=>a=act.find(q=>q.b.c===c&&q.rest));if(i>=0){a.rest--;g[i]=0;hit++}}
+    for(let i=act.length;i--;)if(!act[i].rest)act.splice(i,1);
+    if(fall(g)||hit)continue;
+    if(!act.length&&!g.some(v=>v))return order;
+    if(act.length<K)continue;
+    // jam: shrink the fullest bus to what it has loaded, hand the rest to the next one of its colour
+    const a=act.sort((p,q)=>(q.b.cap-q.rest)-(p.b.cap-p.rest)).shift(),c=a.b.c,n=left[c][0];
+    if(a.b.cap===a.rest)return null;
+    a.b.cap-=a.rest;
+    if(n&&n.rest+a.rest<=big){n.rest+=a.rest;n.b.cap+=a.rest}else left[c].unshift({b:{c,len:2,cap:a.rest},rest:a.rest});
+  }
+  return null;
+}
+const cellsOf=b=>Array.from({length:b.len},(_,i)=>b.d%2?[b.x+i,b.y]:[b.x,b.y+i]);
+function wayOut(b,occ){const [dx,dy]=DIR[b.d];let x=b.x,y=b.y,n=0;if(b.d===1)x+=b.len-1;if(b.d===2)y+=b.len-1;
+  for(;;){x+=dx;y+=dy;if(x<0||y<0||x>=GX||y>=GY)return{free:true,n};if(occ[y*GX+x])return{free:false,n};n++}}
+function park(order,R,jam){
+  const occ=new Uint8Array(GX*GY),heat=new Float32Array(GX*GY),out=[];
+  for(let k=order.length-1;k>=0;k--){
+    const o=order[k];let best=null,bs=-1e9;
+    for(let d=0;d<4;d++)for(let y=0;y<GY;y++)for(let x=0;x<GX;x++){
+      const b={...o,x,y,d};if(d%2?x+b.len>GX:y+b.len>GY)continue;
+      const cs=cellsOf(b);if(cs.some(c=>occ[c[1]*GX+c[0]])||!wayOut(b,occ).free)continue;
+      let s=R()*2.4;for(const c of cs){s+=heat[c[1]*GX+c[0]]*jam-Math.hypot(c[0]-4.5,(c[1]-4.5)*.9)*.5/b.len*2}
+      if(s>bs){bs=s;best=b}
+    }
+    if(!best)return null;
+    for(const c of cellsOf(best)){occ[c[1]*GX+c[0]]=1}
+    const [dx,dy]=DIR[best.d];for(let [x,y]=[best.x,best.y];x>=0&&y>=0&&x<GX&&y<GY;x+=dx,y+=dy)heat[y*GX+x]=Math.min(2,heat[y*GX+x]+1);
+    best.id=k;best.fill=0;best.mode='lot';out.push(best);
+  }
+  return out;
+}
+
+/* ---------- state ---------- */
+const VW=460,VH=846,SX=50,SY=28,SC=3.6,SB=SY+H*SC,ROAD=352,RING=600,NR=8,LANE=404;
+let S,hist=[],level=0,diff=0,won={},best={},total=0,pen=0,time=0,first=true,sound=true,parts=[],conf=[],overlay='';
+try{const d=JSON.parse(localStorage.getItem('rekas-sandbus'));if(d){first=false;level=(d.level|0)%PICS.length;diff=Math.min(2,d.diff|0);won=d.won||{};best=d.best||{};total=d.total||0;sound=d.sound!==false}}catch(e){}
+const save=()=>{try{localStorage.setItem('rekas-sandbus',JSON.stringify({level,diff,won,best,total,sound}))}catch(e){}};
+function fresh(l,d,rec){const b=build(l,d,rec);flip=0;
+  return{g:b.g,buses:b.buses,max:b.slots,plus:Math.min(DIFF[d].plus,NR-b.slots),phase:0,left:W*H,moving:1,done:0,tick:0}}
+function start(l){
+  level=l%PICS.length;COL=palette(level);mixLut();S=fresh(level,diff);pen=time=0;
+  hist=[];parts=[];conf=[];hide();save();hud();
+}
+/* test driver: plays a level silently, sparing with road slots; proves that it can be solved */
+let dry=false;
+function solvable(l,d,rec){
+  const keep=S,keepFlip=flip,R=rng(l*31+d);dry=true;let ok=false;
+  try{for(const [th,rnd] of [[12,0],[4,0],[8,1]]){
+    S=fresh(l,d,rec);
+    for(let t=0;t<16000&&!S.done;t++){
+      if(t%10===0&&inUse()<S.max&&!S.buses.some(b=>b.mode==='way'||b.mode==='merge')){
+        const e=exposed(S.g),on=new Set(S.buses.filter(b=>b.mode==='road').map(b=>b.c));let cov=0;for(const c of on)cov+=e[c];
+        if(cov<th){const o=occNow();let best=null,bs=-1e9;
+          for(const b of S.buses)if(b.mode==='lot'&&e[b.c]&&!on.has(b.c)&&wayOut(b,o).free){const v=e[b.c]*(1+rnd*R())-b.id*.8;if(v>bs){bs=v;best=b}}
+          if(best)tap(best)}}
+      tick()}
+    if(S.done===1){ok=true;break}
+  }}catch(e){}finally{S=keep;flip=keepFlip;dry=false;REACH=PICS[level][1].pal?5:1}
+  return ok;
+}
+async function tune(l,d,first){ // find a recipe that works
+  for(let x=first;x<=NR-DIFF[d].slots;x++)for(let s=0;s<8;s++){await new Promise(r=>setTimeout(r));if(solvable(l,d,[s,x]))return[s,x]}
+  return null;
+}
+const inUse=()=>S.buses.filter(b=>b.mode==='way'||b.mode==='merge'||b.mode==='road').length;
+const occNow=()=>{const o=new Uint8Array(GX*GY);for(const b of S.buses)if(b.mode==='lot')for(const c of cellsOf(b))o[c[1]*GX+c[0]]=1;return o};
+const mid=b=>b.d%2?[LX+(b.x+b.len/2)*CELL,LY+(b.y+.5)*CELL]:[LX+(b.x+.5)*CELL,LY+(b.y+b.len/2)*CELL];
+const snap=()=>{if(dry)return;hist.push(structuredClone(S));if(hist.length>40)hist.shift()};
+let slotShake=0;
+function tap(b){
+  if(S.done||b.mode!=='lot'||b.bump)return false;
+  const w=wayOut(b,occNow());
+  if(!w.free){b.bump=1;b.reach=w.n*CELL+5;beep(150,.12,'square',.05);return false}
+  if(inUse()>=S.max){slotShake=1;beep(110,.2,'square',.05);return false}
+  snap();
+  const [x,y]=mid(b),L=20,Rr=VW-20,B=VH-24,p=[[x,y]];
+  if(b.d===0)p.push([x,LANE]);
+  if(b.d===1)p.push([Rr,y],[Rr,LANE]);
+  if(b.d===3)p.push([L,y],[L,LANE]);
+  if(b.d===2){const s=x<VW/2?L:Rr;p.push([x,B],[s,B],[s,LANE])}
+  p.push([VW/2,LANE],[VW/2,ROAD+4]);
+  Object.assign(b,{mode:'way',path:p,seg:0,px:x,py:y,ang:b.d*Math.PI/2});
+  beep(420,.09,'triangle',.12);beep(560,.12,'triangle',.1,.07);if(!dry)hud();return true;
+}
+const ringX=i=>((S.phase+i*RING/NR)%RING)-35;
+function tick(){
+  if(!dry&&!S.done)time++;
+  S.tick++;
+  const rush=!S.buses.some(b=>b.mode==='lot')?1.8:1;
+  S.phase=(S.phase+2*rush)%RING;
+  if(S.moving||S.dirty){S.dirty=0;S.moving=fall(S.g)}
+  for(const b of S.buses){
+    if(b.bump){b.bump+=1;if(b.bump>22)b.bump=0}
+    if(b.mode==='way'){
+      let step=9;
+      while(step>0&&b.mode==='way'){
+        const q=b.path[b.seg+1],dx=q[0]-b.px,dy=q[1]-b.py,d=Math.hypot(dx,dy);
+        if(d>.1){let t=Math.atan2(dx,-dy)-b.ang;t=Math.atan2(Math.sin(t),Math.cos(t));b.ang+=t*.3}
+        if(d<=step){b.px=q[0];b.py=q[1];step-=d;b.seg++;
+          if(b.seg>=b.path.length-1){ // take the free ring place closest to the junction
+            const busy=S.buses.filter(o=>o.slot!=null&&(o.mode==='merge'||o.mode==='road')).map(o=>o.slot);
+            let bi=0,bd=1e9;for(let i=0;i<NR;i++)if(!busy.includes(i)){const e=Math.abs(ringX(i)-VW/2);if(e<bd){bd=e;bi=i}}
+            b.slot=bi;b.mode='merge';b.t=0;b.fx=b.px}
+        }else{b.px+=dx/d*step;b.py+=dy/d*step;step=0}
+      }
+    }else if(b.mode==='merge'){
+      b.t+=.04;const e=b.t*b.t*(3-2*b.t);b.px=b.fx+(ringX(b.slot)-b.fx)*e;if(b.t>=1)b.mode='road';
+    }else if(b.mode==='road'){
+      b.px=ringX(b.slot);
+      const a=Math.max(0,Math.round((b.px-32-SX)/SC)),z=Math.min(W,Math.round((b.px+32-SX)/SC));
+      let got=0;
+      for(let x=a;x<z&&b.fill<b.cap;x++){if((x+S.tick)%2)continue;const i=reachable(S.g,x,c=>c===b.c);
+        if(i>=0){S.dirty=1;S.g[i]=0;b.fill++;S.left--;got++;
+          if(!dry&&parts.length<260)parts.push({x:SX+x*SC,y:SB,tx:(Math.random()-.5)*26-4,b:b.id,t:0,c:b.c})}}
+      if(got&&S.tick%5===0)beep(700+b.fill/b.cap*500+Math.random()*80,.03,'sine',.025);
+      if(b.fill>=b.cap){b.mode='leave';b.v=2;b.slot=null;beep(660,.1,'triangle',.12);beep(880,.1,'triangle',.12,.09);beep(1100,.16,'triangle',.12,.18);if(!dry)hud()}
+    }else if(b.mode==='leave'){b.v+=.25;b.px+=b.v;if(b.px>VW+60)b.mode='gone'}
+  }
+  if(!S.done&&S.left===0){S.done=1;if(!dry)win()}
+  // stuck: road full, everybody arrived, sand at rest, no matching grain at the bottom
+  if(!S.done&&!S.moving&&S.tick%15===0){
+    const on=S.buses.filter(b=>b.mode==='road');
+    if(on.length>=S.max){const e=exposed(S.g);if(!on.some(b=>e[b.c]>0)){S.done=2;if(!dry)lose()}}
+  }
+}
+
+/* ---------- sound ---------- */
+let ac,pick=0;
+function beep(f,d,type,vol,wait=0){
+  if(dry||!sound||!ac)return;
+  const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+wait;
+  o.type=type;o.frequency.value=f;v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(v).connect(ac.destination);o.start(t);o.stop(t+d);
+}
+
+/* ---------- drawing ---------- */
+const cv=$('c'),X=cv.getContext('2d'),sand=document.createElement('canvas');sand.width=W;sand.height=H;
+const SXC=sand.getContext('2d'),img=SXC.createImageData(W,H),u32=new Uint32Array(img.data.buffer);
+const LUT=new Uint32Array(128);
+const mixLut=()=>{for(let c=1;c<COL.length;c++)for(let s=0;s<8;s++){const f=(s-2)*.05,q=rgb(COL[c]).map(v=>Math.max(0,Math.min(255,v+f*(f>0?255-v+60:v+40)))|0);LUT[c<<3|s]=0xff000000|q[2]<<16|q[1]<<8|q[0]}};
+let scale=1;
+function size(){
+  const st=$('stage'),k=Math.min(st.clientWidth/VW,st.clientHeight/VH),dpr=Math.min(3,devicePixelRatio||1);
+  cv.style.width=VW*k+'px';cv.style.height=VH*k+'px';cv.width=VW*k*dpr;cv.height=VH*k*dpr;scale=k*dpr;
+}
+const sizer=new ResizeObserver(size);sizer.observe($('stage'));
+const rr=(x,y,w,h,r,f)=>{X.beginPath();X.roundRect(x,y,w,h,r);X.fillStyle=f;X.fill()};
+function bloom(x,y,r,c,m='#ffd84f'){
+  X.fillStyle='#5a245022';X.beginPath();X.arc(x+2,y+4,r*1.6,0,7);X.fill();
+  for(let i=0;i<6;i++){const a=i*1.0472+x;X.fillStyle=i%2?c:tone(c,.18);X.beginPath();X.arc(x+Math.cos(a)*r,y+Math.sin(a)*r,r*.66,0,7);X.fill()}
+  X.fillStyle=m;X.beginPath();X.arc(x,y,r*.55,0,7);X.fill();
+}
+function leafs(x,y,a){X.save();X.translate(x,y);X.rotate(a);X.fillStyle='#55b972';X.beginPath();X.moveTo(0,0);X.quadraticCurveTo(16,-14,36,0);X.quadraticCurveTo(16,12,0,0);X.fill();X.restore()}
+const deco=new Path2D(heart(0,0,7));
+function scene(){
+  let q=X.createLinearGradient(0,0,0,330);q.addColorStop(0,'#ffe3ee');q.addColorStop(1,'#ffc4dc');X.fillStyle=q;X.fillRect(0,0,VW,330);
+  X.fillStyle='#ffffff88';for(let i=0;i<30;i++){X.save();X.translate(i%6*88+(i/6&1)*44+6,18+(i/6|0)*68);X.fill(deco);X.restore()}
+  // tray
+  rr(SX-16,SY-10,W*SC+32,H*SC+30,20,'#b8487a44');
+  rr(SX-16,SY-16,W*SC+32,H*SC+30,20,'#ffffff');rr(SX-10,SY-10,W*SC+20,H*SC+18,14,'#f7b3cf');
+  rr(SX-3,SY-3,W*SC+6,H*SC+6,6,'#7c4668');
+  // road
+  X.fillStyle='#e7a9cb';X.fillRect(0,SB+14,VW,VH);
+  X.fillStyle='#a86a9d';X.fillRect(0,SB+14,VW,74);
+  X.fillStyle='#fff0f7';X.fillRect(0,SB+14,VW,3);X.fillRect(0,SB+86,VW/2-34,3);X.fillRect(VW/2+34,SB+86,VW/2,3);
+  X.setLineDash([16,14]);X.strokeStyle='#f3cfe6';X.lineWidth=2.5;X.beginPath();X.moveTo(0,ROAD+22);X.lineTo(VW,ROAD+22);X.stroke();X.setLineDash([]);
+  // lot
+  X.fillStyle='#f6c6dc';X.fillRect(0,SB+89,VW,VH);X.fillStyle='#a86a9d';X.fillRect(VW/2-34,SB+84,68,8);
+  rr(LX-4,LY-2,GX*CELL+8,GY*CELL+6,14,'#ffdcea');
+}
+function topBus(b){ // seen from above, nose up
+  const h=b.len*CELL-6,w=28,c=COL[b.c];let x,y,a;
+  if(b.mode==='lot'){[x,y]=mid(b);a=b.d*Math.PI/2;if(b.bump){const k=Math.sin(b.bump/22*Math.PI)*Math.min(b.reach,26);x+=DIR[b.d][0]*k;y+=DIR[b.d][1]*k}}
+  else{x=b.px;y=b.py;a=b.ang}
+  X.save();X.translate(x+2,y+5);X.rotate(a);rr(-w/2,-h/2,w,h,8,'#3b2a4d44');X.restore();
+  X.save();X.translate(x,y);X.rotate(a);
+  rr(-w/2-2,-h/2+9,w+4,8,3,'#2d2740');rr(-w/2-2,h/2-17,w+4,8,3,'#2d2740');
+  rr(-w/2,-h/2,w,h,8,tone(c,-.28));rr(-w/2+1.5,-h/2+1,w-3,h-4,7,c);
+  rr(-w/2+4,-h/2+4,w-8,7,3,'#26354f');rr(-w/2+5,-h/2+5,7,2.5,1,'#9fd6ef');
+  rr(-w/2+4,h/2-9,w-8,4,2,'#26354f');
+  rr(-w/2+4,-h/2+14,w-8,h-26,5,tone(c,.2));
+  X.fillStyle=tone(c,.55);X.fillRect(-w/2+6,-h/2+16,2,h-30);
+  // arrow
+  const s=b.len===2?.85:1.15;X.scale(s,s);X.beginPath();X.moveTo(0,-9);X.lineTo(8,0);X.lineTo(3.2,0);X.lineTo(3.2,11);X.lineTo(-3.2,11);X.lineTo(-3.2,0);X.lineTo(-8,0);X.closePath();
+  X.lineJoin='round';X.lineWidth=3;X.strokeStyle=tone(c,-.45);X.stroke();X.fillStyle='#fff';X.fill();
+  X.restore();
+}
+function sideBus(b){ // on the road: open-top bus with its load
+  const c=COL[b.c],x=b.px,y=ROAD-6,f=b.fill/b.cap;
+  X.save();X.translate(x,y);
+  X.fillStyle='#3b2a4d55';X.beginPath();X.ellipse(0,21,34,4,0,0,7);X.fill();
+  if(f>0){X.fillStyle=tone(c,.12);X.beginPath();X.moveTo(-29,2);X.quadraticCurveTo(-6,2-26*f,17,2);X.closePath();X.fill()}
+  rr(-32,-4,64,22,5,tone(c,-.25));rr(-32,-4,64,18,5,c);
+  rr(15,-17,18,33,6,c);rr(20,-13,11,12,3,'#bfe9f7');rr(20,-13,11,4,2,'#eefaff');
+  rr(-30,-2,44,3,1.5,tone(c,.45));rr(29,7,5,4,2,'#fff3a8');
+  for(const w of [-19,19]){X.fillStyle='#2d2740';X.beginPath();X.arc(w,17,6.5,0,7);X.fill();X.fillStyle='#d9d3e8';X.beginPath();X.arc(w,17,2.6,0,7);X.fill()}
+  X.font='800 13px "Baloo 2",sans-serif';X.textAlign='center';X.lineWidth=3.5;X.strokeStyle='#3b2a4d';X.fillStyle='#fff';const t=Math.floor(f*100)+'%';X.strokeText(t,-8,13);X.fillText(t,-8,13);
+  X.restore();
+}
+function draw(){
+  X.setTransform(scale,0,0,scale,0,0);X.imageSmoothingEnabled=false;
+  scene();
+  for(let i=0;i<u32.length;i++)u32[i]=LUT[S.g[i]];
+  SXC.putImageData(img,0,0);X.drawImage(sand,SX,SY,W*SC,H*SC);
+  for(const m of [0,1]){X.save();if(m){X.translate(VW,0);X.scale(-1,1)}leafs(40,14,.2);leafs(20,44,1.2);bloom(20,18,12,'#e8395f');bloom(48,12,8,'#a274e0');bloom(15,50,8,'#ff9ac8','#fff1dc');leafs(20,292,-1.2);bloom(20,302,10,'#a274e0');bloom(42,312,7,'#ff9850','#fff1dc');X.restore()}
+  for(const b of S.buses)if(b.mode==='lot')topBus(b);
+  for(const b of S.buses)if(b.mode==='way')topBus(b);
+  for(const b of S.buses)if(b.mode==='merge'||b.mode==='road'||b.mode==='leave')sideBus(b);
+  parts=parts.filter(p=>{p.t+=.07;const b=S.buses.find(q=>q.id===p.b);if(p.t>=1||!b)return false;
+    X.fillStyle=COL[p.c];X.fillRect(p.x+(b.px+p.tx-p.x)*p.t*p.t,p.y+(ROAD-9-p.y)*p.t,3.4,3.4);return true});
+  conf=conf.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.12;X.fillStyle=p.c;X.save();X.translate(p.x,p.y);X.fill(deco);X.restore();return p.y<VH});
+}
+let last=0,acc=0;
+function loop(t){
+  acc+=Math.min(100,t-last);last=t;
+  if(overlay!=='album'&&overlay!=='make')while(acc>=16.6){tick();acc-=16.6}else acc=0;
+  if(slotShake>0){slotShake-=.05;$('slots').style.transform=`translateX(${Math.sin(slotShake*30)*5*Math.max(0,slotShake)}px)`}
+  draw();requestAnimationFrame(loop);
+}
+
+/* ---------- interface ---------- */
+function hud(){
+  $('ttl').textContent=PICS[level][0];
+  $('slots').textContent=`Plätze ${inUse()}/${S.max}`;
+  $('bPlus').disabled=!S.plus;$('bUndo').disabled=!hist.length;
+  $('bSnd').textContent=sound?'Ton an':'Ton aus';$('bSnd').setAttribute('aria-pressed',sound);
+}
+const show=(k,h)=>{overlay=k;$('box').innerHTML=h;$('ov').classList.add('on')};
+function hide(){overlay='';$('ov').classList.remove('on')}
+function undo(){if(hist.length){pen+=50;S=hist.pop();parts=[];hide();hud()}}
+function plus(){if(S.plus){pen+=200;S.plus--;S.max++;if(S.done===2)S.done=0;hide();hud()}}
+const pts=n=>n.toLocaleString('de-DE');
+/* base per difficulty + 10 per second under par - help used; never below half the base */
+const score=()=>{const base=[1000,2000,3000][diff],par=S.buses.length*7;return Math.max(base/2,base+Math.max(0,Math.round(par-time/60))*10-pen)};
+function win(){
+  const got=score(),k=key(level,diff),old=best[k]||0,record=got>old;if(record)best[k]=got;total+=got;
+  won[key(level,diff)]=1;save();[523,659,784,1047].forEach((f,i)=>beep(f,.25,'triangle',.14,i*.12));
+  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(let i=0;i<120;i++)conf.push({x:VW/2,y:260,vx:(Math.random()-.5)*11,vy:-Math.random()*9,c:COL[1+i%(COL.length-1)]});
+  const at=S;setTimeout(()=>{if(S!==at)return;
+    show('win','<h2>Bild abgetragen!</h2><canvas></canvas><p><b class="big">'+pts(got)+' Punkte</b><br>'+(record?(old?'Neuer Bestwert! Vorher '+pts(old):'Dein erster Bestwert für '+DIFF[diff].n):'Bestwert: '+pts(old))+'<br>Gesamt: '+pts(total)+'</p><div class="row"><button class="go" id="oNext">Nächstes Bild</button><button id="oPick">Bilder</button><button id="oAgain">Nochmal</button></div>');
+    paintGrid($('box').querySelector('canvas'),level);
+    $('oNext').onclick=()=>start(level+1);$('oPick').onclick=()=>{pick=diff;album()};$('oAgain').onclick=()=>start(level)},1300);
+}
+function lose(){
+  beep(220,.3,'sawtooth',.06);beep(160,.4,'sawtooth',.06,.2);
+  show('lose',`<h2>Stau auf der Straße</h2><p>Alle Plätze sind belegt und keiner dieser Busse kommt an seine Farbe.</p><div class="row"><button class="go" id="oUndo">Letzten Zug zurück</button>${S.plus?'<button id="oPlus">+1 Platz</button>':''}<button id="oNew">Neu starten</button></div>`);
+  $('oUndo').onclick=undo;$('oNew').onclick=()=>start(level);if(S.plus)$('oPlus').onclick=plus;
+}
+function album(){
+  if(overlay&&!['win','album','make'].includes(overlay))return;
+  show('album','<h2>Rekas Sandbilder</h2><p>Gesamt: '+pts(total)+' Punkte</p><div id="diff">'+DIFF.map((d,i)=>`<button data-d="${i}" aria-pressed="${i===pick}">${d.n}</button>`).join('')+`</div><p class="note">${DIFF[pick].t}</p><div id="album">`+PICS.map((p,i)=>`<button data-i="${i}"><canvas></canvas>${esc(p[0])}<span role="img" aria-label="${[0,1,2].filter(d=>won[key(i,d)]).length} von 3 geschafft">${[0,1,2].map(d=>won[key(i,d)]?'♥':'♡').join('')}</span><small>${best[key(i,pick)]?pts(best[key(i,pick)])+' P.':'Noch offen'}</small></button>`).join('')+'<button id="oMake"><i>+</i>Eigenes Foto</button></div><div class="row"><button class="go" id="oClose">Weiterspielen</button>'+(own.length?'<button id="oDel">Eigene löschen</button>':'')+'</div><input type="file" id="fFile" accept="image/*" hidden>');
+  for(const b of $('album').querySelectorAll('[data-i]')){const c=b.querySelector('canvas');paintGrid(c,+b.dataset.i);b.onclick=()=>{diff=pick;start(+b.dataset.i)}}
+  for(const b of $('diff').children)b.onclick=()=>{pick=+b.dataset.d;album();$('diff').children[pick].focus()};
+  $('oMake').onclick=()=>$('fFile').click();
+  $('fFile').onchange=e=>{const f=e.target.files[0];if(f)maker(f)};
+  if(own.length)$('oDel').onclick=remover;
+  $('oClose').onclick=()=>{if(pick!==diff||S.done){diff=pick;start(level)}else hide()};
+}
+const esc=t=>t.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+/* ---------- own photos ---------- */
+const avg=A=>[0,1,2].map(i=>A.reduce((s,q)=>s+q[i],0)/A.length);
+const near=(q,C,ids)=>{let b=ids[0],m=1e9;for(const k of ids){const d=d2(q,C[k]);if(d<m){m=d;b=k}}return b};
+function toSand(src,wb){ // canvas -> at most ten well separated colours on the sand grid
+  const t=document.createElement('canvas');t.width=W;t.height=H;const x=t.getContext('2d');x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(src,0,0,W,H);
+  const d=x.getImageData(0,0,W,H).data,cl=v=>Math.max(0,Math.min(255,v));let g=Array.from({length:W*H},(_,i)=>[d[i*4],d[i*4+1],d[i*4+2]]);
+  if(wb){const Q=[0,1,2].map(q=>{const v=g.map(c=>c[q]).sort((a,b)=>a-b);return[v[W*H*.03|0],Math.max(v[W*H*.93|0],v[W*H*.03|0]+20)]});g=g.map(c=>c.map((v,q)=>cl(v*.38+.62*(12+(v-Q[q][0])/(Q[q][1]-Q[q][0])*225))))}
+  const raw=g;g=raw.map((c,i)=>{const X0=i%W,Y0=i/W|0,N=[];for(let j=-1;j<2;j++)for(let k=-1;k<2;k++)N.push(raw[Math.max(0,Math.min(H-1,Y0+j))*W+Math.max(0,Math.min(W-1,X0+k))]);const m=avg(N);
+    const e=c.map((v,q)=>v+.6*(v-m[q])),l=.299*e[0]+.587*e[1]+.114*e[2];return e.map(v=>cl((l+(v-l)*(wb?1:1.3)-118)*1.1+118))});
+  const L=g.map(lab);let C=[avg(L)];
+  while(C.length<10)C.push(avg(L.map(q=>[Math.min(...C.map(c=>d2(q,c))),q]).sort((a,b)=>b[0]-a[0]).slice(0,40).map(a=>a[1])));
+  let a,ids=C.map((_,k)=>k);
+  for(let n=0;n<20;n++){a=L.map(q=>near(q,C,ids));C=C.map((c,k)=>{const M=L.filter((_,i)=>a[i]===k);return M.length?avg(M):c})}
+  const pal=C.map((_,k)=>{const M=g.filter((_,i)=>a[i]===k);return M.length?avg(M):[0,0,0]}),cnt=C.map((_,k)=>a.filter(v=>v===k).length);
+  ids=ids.filter(k=>cnt[k]>=60);
+  for(;ids.length>1;){let m=[1e9];for(const i of ids)for(const j of ids)if(i<j){const e=Math.sqrt(d2(lab(pal[i]),lab(pal[j])));if(e<m[0])m=[e,i,j]}if(m[0]>=17)break;
+    const [,i,j]=m;pal[i]=pal[i].map((v,q)=>(v*cnt[i]+pal[j][q]*cnt[j])/(cnt[i]+cnt[j]));cnt[i]+=cnt[j];ids=ids.filter(k=>k!==j)}
+  const P=pal.map(lab);a=L.map(q=>near(q,P,ids));
+  if(ids.length>1)for(let pass=0;pass<2;pass++){const seen=new Uint8Array(W*H);for(let i=0;i<W*H;i++)if(!seen[i]){const q=[i],N={};seen[i]=1; // drop specks
+    for(let h=0;h<q.length;h++){const p=q[h],c=p%W;for(const [ok,z] of [[c>0,p-1],[c<W-1,p+1],[p>=W,p-W],[p<W*(H-1),p+W]])if(ok){if(a[z]===a[i]){if(!seen[z]){seen[z]=1;q.push(z)}}else N[a[z]]=(N[a[z]]||0)+1}}
+    if(q.length<3){const v=+Object.keys(N).sort((p,r)=>N[r]-N[p])[0];for(const p of q)a[p]=v}}}
+  ids=ids.filter(k=>a.includes(k));
+  return{pal:spread(ids.map(k=>'#'+pal[k].map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''))),g:a.map(v=>(ids.indexOf(v)+1).toString(16)).join('')};
+}
+function maker(file){
+  const im=new Image(),url=URL.createObjectURL(file);
+  im.onerror=()=>{URL.revokeObjectURL(url);show('make','<h2>Das ging nicht</h2><p>Dieses Bild kann der Browser nicht öffnen. Nimm am besten ein JPG oder PNG.</p><div class="row"><button class="go" id="oBack">Zurück</button></div>');$('oBack').onclick=album};
+  im.onload=()=>{
+    show('make','<h2>Eigenes Bild</h2><p class="note">Ausschnitt mit dem Finger oder der Maus verschieben.</p><canvas id="crop" width="800" height="608"></canvas><label class="line">Zoom <input type="range" id="fZoom" min="1" max="5" step="0.02" value="1"></label><canvas id="prev"></canvas><label class="line"><input type="checkbox" id="fWb"> Farbstich entfernen</label><label class="line">Name <input type="text" id="fName" maxlength="18" value="Mein Bild"></label><p class="note" id="msg" role="status">So sieht es als Sand aus. Das Foto bleibt auf diesem Gerät.</p><div class="row"><button class="go" id="oOk">Level erstellen</button><button id="oBack">Abbrechen</button></div>');
+    const c=$('crop'),x=c.getContext('2d'),base=Math.max(800/im.width,608/im.height);let cx=im.width/2,cy=im.height*.45,z=1,res,timer,drag=null;
+    const paint=()=>{const k=base*z,w=400/k,h=304/k;cx=Math.max(w,Math.min(im.width-w,cx));cy=Math.max(h,Math.min(im.height-h,cy));x.fillStyle='#fff';x.fillRect(0,0,800,608);x.drawImage(im,400-cx*k,304-cy*k,im.width*k,im.height*k);clearTimeout(timer);timer=setTimeout(prev,180)};
+    const prev=()=>{if(!$('prev'))return;res=toSand(c,$('fWb').checked);const v=$('prev');v.width=W*2;v.height=H*2;const y=v.getContext('2d');[...res.g].forEach((h,i)=>{y.fillStyle=res.pal[parseInt(h,16)-1];y.fillRect(i%W*2,(i/W|0)*2,2,2)})};
+    c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
+    c.onpointermove=e=>{if(!drag)return;const k=base*z*c.clientWidth/800;cx-=(e.clientX-drag[0])/k;cy-=(e.clientY-drag[1])/k;drag=[e.clientX,e.clientY];paint()};
+    c.onpointerup=c.onpointercancel=()=>drag=null;
+    $('fZoom').oninput=e=>{z=+e.target.value;paint()};$('fWb').onchange=paint;$('oBack').onclick=()=>{URL.revokeObjectURL(url);album()};
+    $('oOk').onclick=async()=>{
+      clearTimeout(timer);prev();for(const b of $('box').querySelectorAll('button,input'))b.disabled=true;c.onpointerdown=null;
+      const f={n:$('fName').value.trim()||'Mein Bild',id:'e'+Date.now(),...res,lv:[]},i=PICS.push([f.n,f])-1;
+      for(let d=0;d<3;d++){$('msg').textContent=`Level wird gebaut und probegespielt: ${DIFF[d].n} …`;await new Promise(r=>setTimeout(r,30));f.lv[d]=await tune(i,d,0)}
+      if(f.lv.some(v=>!v)){PICS.pop();delete cache[i];for(const b of $('box').querySelectorAll('button,input'))b.disabled=false;$('msg').textContent='Aus diesem Ausschnitt wird kein lösbares Level. Zoom näher heran oder wähle einen ruhigeren Ausschnitt.';return}
+      own.push(f);let kept=true;try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){kept=false}
+      URL.revokeObjectURL(url);diff=pick;start(i);
+      if(!kept){show('info','<h2>Nur für jetzt</h2><p>Der Browser konnte das Bild nicht speichern. Du kannst es spielen, aber nach dem Neuladen ist es weg.</p><div class="row"><button class="go" id="oBack">Spielen</button></div>');$('oBack').onclick=hide}
+    };
+    paint();
+  };
+  im.src=url;
+}
+function remover(){
+  show('album','<h2>Eigene löschen</h2><p>Tippe auf das Bild, das weg soll. Das lässt sich nicht rückgängig machen.</p><div id="album">'+own.map((f,k)=>`<button data-k="${k}"><canvas></canvas>${esc(f.n)}</button>`).join('')+'</div><div class="row"><button class="go" id="oBack">Fertig</button></div>');
+  const at=PICS.length-own.length;
+  for(const b of $('album').children){const k=+b.dataset.k;paintGrid(b.querySelector('canvas'),at+k);b.onclick=()=>{own.splice(k,1);PICS.splice(at+k,1);cache={};try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){}if(level>=at)start(0);own.length?remover():album()}}
+  $('oBack').onclick=album;
+}
+cv.addEventListener('pointerdown',e=>{
+  const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*VW,y=(e.clientY-r.top)/r.height*VH;
+  const cx=Math.floor((x-LX)/CELL),cy=Math.floor((y-LY)/CELL);
+  const b=S.buses.find(b=>b.mode==='lot'&&cellsOf(b).some(c=>c[0]===cx&&c[1]===cy));if(b)tap(b);
+});
+addEventListener('pointerdown',()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}},true);
+$('bAlbum').onclick=()=>{pick=diff;album()};$('bNew').onclick=()=>start(level);$('bUndo').onclick=undo;$('bPlus').onclick=plus;
+$('bSnd').onclick=()=>{sound=!sound;save();hud()};
+window.sandbus={spread,lab,rgb,setLv:(i,v)=>PICS[i][1].lv=v,PICS,solvable,tune,toSand,maker,DIFF,setDiff:d=>diff=d,setSeed:v=>SEED=v,exposed,plus,start,tap,tick,build,get S(){return S},inUse,wayOut,occNow}; // for tests
+size();start(level);if(first)album();requestAnimationFrame(loop);
+}
+</script></body></html>
