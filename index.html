@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
 <title>Rekas Sandbus</title>
-<meta name="claude:search" content="A sand and bus puzzle game in German. The player taps toy buses in a parking lot; each drives off along its arrow, circles under a picture made of coloured sand and collects the grains of its own colour until the picture is gone. Playful pink look with flowers and hearts, many pictures to choose from, three difficulty levels, and a tool that turns an own photo into a level. Similar to bus jam, parking jam and sand sorting games.">
+<meta name="claude:search" content="A sand and bus puzzle game in German. The player taps toy buses in a parking lot; each drives off along its arrow, circles under a picture made of coloured sand and collects the grains of its own colour until the picture is gone. Playful pink look with flowers and hearts, two dozen pictures to choose from, rainbow buses that take every colour, three difficulty levels, and a tool that turns an own photo into a level. Similar to bus jam, parking jam and sand sorting games.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffd3e4">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Sandbus">
@@ -16,6 +16,7 @@ body{margin:0;background:linear-gradient(#ffd3e4,#e9c8f5);color:var(--ink);font:
 header,footer{width:min(100%,480px);height:56px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px}
 h1{font:400 22px/1.6 Pacifico,"Baloo 2",cursive;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header button,footer button{padding:4px 11px;white-space:nowrap}
+#bJoker{display:flex;align-items:center;gap:3px;padding:2px 7px;font-weight:800}#bJoker[hidden]{display:none}#bJoker canvas{width:40px;height:26px}
 #toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);width:max-content;max-width:min(92vw,420px);background:#5a2450;color:#fff;border-radius:14px;padding:10px 16px;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
 #toast.on{opacity:1}
 .opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px}.opts button{padding:6px 4px;font-size:14px;line-height:1.2}.opts canvas{width:100%;border-radius:9px}.opts [aria-pressed=true]{outline:3px solid var(--go)}.opts small{display:block;font-size:13px}#box h3{font-size:18px;margin:0 0 8px}
@@ -28,7 +29,7 @@ button:active{transform:translateY(2px);box-shadow:0 1px 0 #e39abb}
 button:disabled{opacity:.45;cursor:default}
 button:focus-visible{outline:3px solid #1d56c9;outline-offset:2px}
 .go{background:var(--go);color:#fff;box-shadow:0 3px 0 #96184b}
-#slots{flex:1;font-weight:800;font-size:18px}
+#slots{line-height:1.15;flex:1;font-weight:800;font-size:18px}
 #ov{position:fixed;inset:0;background:#5a2450bf;display:none;place-items:center;padding:16px;overflow:auto}
 #ov.on{display:grid}
 #box{background:#fff0f6;border-radius:24px;padding:22px;width:min(100%,430px);text-align:center}
@@ -50,13 +51,14 @@ button:focus-visible{outline:3px solid #1d56c9;outline-offset:2px}
 <div id="app">
 <header><h1 id="ttl">Rekas Sandbus</h1><button id="bNew">Neu</button><button id="bAlbum" class="go">Bilder</button><button id="bSnd" aria-pressed="true">Ton an</button></header>
 <div id="stage"><canvas id="c" role="img" aria-label="Spielfeld: oben das Sandbild, in der Mitte die Straße, unten der Parkplatz mit Bussen"></canvas></div>
-<footer><span id="slots"></span><button id="bPlus">+1 Platz</button><button id="bUndo">Zurück</button><button id="bHint">Tipp</button></footer>
+<footer><span id="slots"></span><button id="bJoker" hidden><canvas></canvas><span></span></button><button id="bPlus">+1 Platz</button><button id="bUndo">Zurück</button><button id="bHint">Tipp</button></footer>
 </div>
 <div id="toast" role="status"></div>
 <div id="ov" role="dialog" aria-modal="true"><div id="box"></div></div>
 <script>
 {
 const $=i=>document.getElementById(i);
+const VERSION='3';
 /* ---------- colours: index 0 is empty ---------- */
 const BASE=['','#e8395f','#ff9850','#ffd84f','#55b972','#4f7fe3','#7fdcea','#fff1dc','#ff9ac8','#a5593a','#a274e0','#44337a'];
 const C={r:1,o:2,y:3,g:4,b:5,c:6,w:7,p:8,m:9,v:10,k:11};
@@ -87,6 +89,7 @@ const dots=(a,r)=>a.map(q=>circ(q[0],q[1],q[2]||r)).join('');
 const petals=(x,y,r,n=5)=>Array.from({length:n},(_,i)=>{const a=i/n*6.283-1.57;return circ(x+Math.cos(a)*r,y+Math.sin(a)*r,r*.72)}).join('');
 const heart=(x,y,s)=>`M${x} ${y+s}C${x-s*1.7} ${y-s*.1} ${x-s*.9} ${y-s*1.25} ${x} ${y-s*.45}C${x+s*.9} ${y-s*1.25} ${x+s*1.7} ${y-s*.1} ${x} ${y+s}z`;
 const wreath=[[8,9,'r'],[25,8,'w'],[42,9,'v'],[59,8,'y'],[76,9,'p'],[92,10,'r'],[93,29,'v'],[92,48,'y'],[91,67,'p'],[74,68,'r'],[57,68,'w'],[40,68,'v'],[24,68,'y'],[8,67,'p'],[8,48,'r'],[7,28,'y']];
+const star=(x,y,a,b,n=5)=>'M'+Array.from({length:n*2},(_,i)=>{const w=i*Math.PI/n-1.571,q=i%2?b:a;return(x+Math.cos(w)*q).toFixed(2)+' '+(y+Math.sin(w)*q).toFixed(2)}).join('L')+'z';
 /* a third entry is a stroke width instead of a fill */
 const PICS=[
 ['Reka',[['g',rect(0,0,100,76)],...wreath.map(f=>[f[2],petals(f[0],f[1],5.2)]),['o',dots(wreath.filter(f=>f[2]!=='y'),2.9)],['r',dots(wreath.filter(f=>f[2]==='y'),2.9)],['p',circ(50,38,38,22)],['w',circ(50,38,35,19)],['r','M18.5 48V28H25Q32 28 32 34T25 40H18.5M26 40L33 48M38 42H49Q49 35 43.5 35T38 42T44 48.5Q47 48.5 49 46.5M55 27V48M65 35L55.5 42.5M58.5 41L66 48M81 35V48M81 41.5A5.5 6.5 0 1 1 70 41.5A5.5 6.5 0 1 1 81 41.5',4.6]]],
@@ -103,10 +106,20 @@ const PICS=[
 ['Heißluftballon',[['c',rect(0,0,100,76)],['w',circ(16,20,12,6)+circ(26,24,11,5)+circ(84,38,12,6)+circ(76,42,10,4)],['g','M0 66Q22 50 48 65T100 60V76H0z'],['y','M50 3Q24 4 24 28Q26 42 43 54H57Q74 42 76 28Q76 4 50 3z'],['p','M50 3Q34 8 34 28Q36 42 46 54H43Q26 42 24 28Q24 4 50 3zM50 3Q66 8 66 28Q64 42 54 54H57Q74 42 76 28Q76 4 50 3z'],['v','M50 3Q43 12 44 28Q44 42 48.5 54H51.5Q56 42 56 28Q57 12 50 3z'],['r',heart(50,27,9)],['m',rect(43,58,14,11)+rect(43,53,1.8,6)+rect(55.2,53,1.8,6)]]],
 ['Palmeninsel',[['p',rect(0,0,100,76)],['o',rect(0,24,100,30)],['y',circ(70,38,16)],['b',rect(0,46,100,30)],['y',rect(58,51,24,2.5)+rect(62,57,17,2.5)],['w','M4 70Q30 48 62 70z'],['m','M29 60Q32 38 40 22L45 24Q37 40 36 61z'],['g','M42 24Q28 8 12 22Q26 18 42 24zM42 24Q24 20 16 38Q28 26 42 24zM42 24Q46 4 66 12Q50 14 42 24zM42 24Q62 18 68 36Q56 26 42 24zM42 24Q54 28 54 44Q46 34 42 24z'],['r',circ(38,27,2.8)+circ(45,28,2.8)]]],
 ['Clownfisch',[['b',rect(0,0,100,76)],['y','M0 66Q25 58 50 66T100 64V76H0z'],['g','M8 70Q2 56 9 46T8 26Q17 38 13 49T15 70zM88 70Q82 58 89 50T87 34Q97 44 93 54T96 70z'],['c',circ(80,10,4)+circ(87,20,3)+circ(76,22,2.5)],['o','M20 38Q38 12 62 20Q80 26 84 38Q78 52 60 57Q36 62 20 38zM28 38L8 22Q12 38 8 54zM40 22Q50 8 64 20zM44 56Q50 68 60 56z'],['w','M60 19.5Q54 38 59 57.5L68 54Q63 38 69 23zM36 23Q31 38 37 54L44 57.5Q39 38 44 18.5z'],['p',heart(22,12,6)],['k',circ(76,34,3.2)]]],
-['Segelboot',[['c',rect(0,0,100,76)],['o',circ(83,14,9)],['w',circ(16,15,9,5)+circ(25,17,9,5)],['b','M0 54Q12 48 25 54T50 54T75 54T100 54V76H0z'],['p','M52 6Q26 24 20 47H52z'],['w','M57 12Q76 28 80 47H57z'],['r','M12 51H88Q82 67 72 68H28Q17 66 12 51z'+heart(39,33,7)],['m',rect(52,3,4,48)],['y',circ(36,59,3)+circ(50,59,3)+circ(64,59,3)]]]
+['Segelboot',[['c',rect(0,0,100,76)],['o',circ(83,14,9)],['w',circ(16,15,9,5)+circ(25,17,9,5)],['b','M0 54Q12 48 25 54T50 54T75 54T100 54V76H0z'],['p','M52 6Q26 24 20 47H52z'],['w','M57 12Q76 28 80 47H57z'],['r','M12 51H88Q82 67 72 68H28Q17 66 12 51z'+heart(39,33,7)],['m',rect(52,3,4,48)],['y',circ(36,59,3)+circ(50,59,3)+circ(64,59,3)]]],
+['Weihnachtsbaum',[['k',rect(0,0,100,76)],['w',dots([[8,10],[20,26],[10,42],[30,8],[72,10],[90,16],[82,34],[94,46],[64,22]],2.2)],['w','M0 62Q50 54 100 64V76H0z'],['m',rect(45.5,60,9,9)],['g','M50 9L65 28H59L73 45H65L80 63H20L35 45H27L41 28H35z'],['y',star(50,9,7.5,3.4)],['r',dots([[47,24],[40,40],[60,41],[34,57],[53,56]],2.7)],['y',dots([[54,31],[50,45],[43,56],[66,58]],2.5)],['p',dots([[45,33],[57,50],[30,60]],2.3)],['r',rect(7,57,17,14)],['y',rect(14,57,3,14)+rect(7,62,17,3)],['v',rect(77,58,16,13)],['p',rect(83.5,58,3,13)+rect(77,62.5,16,3)]]],
+['Schneemann',[['b',rect(0,0,100,76)],['w',dots([[8,12],[22,24],[10,38],[74,10],[90,22],[80,38],[94,50],[34,10]],2.3)],['g','M84 34L94 52H90L99 66H69L78 52H74z'],['w','M0 62Q50 54 100 64V76H0z'],['c',circ(47,58,19.5,16.5)+circ(47,33,14.5)],['w',circ(45,57,17.5,15.5)+circ(45.5,32,13)],['k',rect(33,17.5,28,4)+rect(38,4,18,15)+dots([[40.5,29],[51,29]],1.9)+dots([[45,53],[45,61]],2)],['r',rect(38,13.5,18,4)+'M32 41Q46 48 60 41L61 46.5Q46 53 31 46.5zM52 46H58.5L61 61H54z'],['o','M45 33L61 36.5L45 37.5z'],['m','M28 51L12 40M64 51L79 41',2.4]]],
+['Osterei',[['c',rect(0,0,100,76)],['y',circ(86,13,8)],['g','M0 56Q25 48 50 55T100 53V76H0z'],['p','M50 6C66 6 77 30 77 46C77 62 66 71 50 71S23 62 23 46C23 30 34 6 50 6z'],['y','M25 33L33 26L41 33L50 26L59 33L67 26L75 33V39L67 32L59 39L50 32L41 39L33 32L25 39z'],['v','M23.5 48H76.5Q76 54 74.5 57H25.5Q24 54 23.5 48z'],['w',dots([[33,52.5],[44.5,52.5],[56,52.5],[67,52.5]],2.4)+dots([[43,18],[57,18],[50,13]],2.3)+dots([[38,64],[50,65],[62,64]],2.3)],['b',circ(12,63,8,9.5)],['w',rect(4.5,61,15,3)],['o',circ(88,63,8,9.5)],['r',dots([[84,60],[91,60],[87.5,67]],2)]]],
+['Paris bei Nacht',[['k',rect(0,0,100,76)],['y',circ(80,15,9)],['k',circ(76,12.5,8)],['w',dots([[10,10],[24,20],[8,32],[34,8],[66,30],[92,34],[88,4]],1.8)],['v','M0 50H10V44H20V52H30V47H38V70H0zM62 70V46H72V51H80V43H90V49H100V70z'],['y',[[3,54],[13,48],[13,56],[23,57],[33,52],[65,51],[74,56],[83,48],[83,57],[93,54]].map(a=>rect(a[0],a[1],3.4,4)).join('')],['b','M0 66H100V76H0z'],['o','M48.4 5H51.6L53.5 27L57 44Q60 58 70 69H60.5Q57 57 50 57T39.5 69H30Q40 58 43 44L46.5 27z'],['y',rect(43.5,26,13,3)+rect(38.5,42.5,23,3.6)+rect(47,14,6,2.6)],['r',heart(20,31,7)],['c',rect(8,69,18,2.4)+rect(38,71.5,24,2.4)+rect(72,69,20,2.4)]]],
+['Kirschblüten',[['c',rect(0,0,100,76)],['r',circ(24,20,11)],['v','M10 58L38 24Q46 18 54 24L84 58z'],['w','M38 24Q46 18 54 24L62 33L56 31L51 37L46 31L41 37L36 31L30 33.6z'],['b',rect(0,56,100,20)],['w',rect(14,62,22,2.4)+rect(44,67,26,2.4)+rect(6,71,16,2.4)],['m','M100 4Q80 8 70 18Q64 24 56 12M84 10Q82 26 92 36M100 44Q90 42 84 50',3],['p',petals(56,11,4.6)+petals(70,18,5)+petals(84,9,4.8)+petals(92,37,5.2)+petals(84,24,4.4)+petals(84,51,4.8)+petals(97,20,4.6)],['r',dots([[56,11],[70,18],[84,9],[92,37],[84,24],[84,51],[97,20]],2)],['p',dots([[62,44],[48,60],[74,64],[30,48]],2.3)]]],
+['Häschen',[['c',rect(0,0,100,76)],['w',circ(14,14,11,5)+circ(24,18,9,4)],['g','M0 58Q50 48 100 58V76H0z'],['w','M41 34Q28 4 38 3Q48 4 47 32zM55 32Q55 4 65 3Q74 5 61 34z'+circ(50,44,20,16.5)+circ(50,68,17,12)],['p','M42 30Q34 9 39 8.5Q44 9 45 30zM57 30Q59 9 63.5 8.5Q68 10 60 30z'+circ(37,49,4,2.8)+circ(63,49,4,2.8)+'M47 46.5H53L50 50z'],['k',circ(42.5,41,2.4,3.3)+circ(57.5,41,2.4,3.3)],['v','M50 60L39 54V66zM50 60L61 54V66z'],['y',circ(50,60,3)],['o','M78 50L90 53L80 73z'],['g','M80 51L75 41L82 45L86 38L88 46L95 44L89 53z'],['r',petals(12,64,4.6)],['y',circ(12,64,2.8)]]],
+['Panda',[['p',rect(0,0,100,76)],['g',rect(6,0,6,76)+rect(88,0,6,76)+'M12 22Q22 12 28 20Q20 28 12 24zM88 40Q78 30 72 36Q80 46 88 43zM88 14Q80 5 75 9Q80 18 88 17zM12 56Q20 50 24 55Q19 62 12 59z'],['w',rect(5,18,8,2.2)+rect(5,48,8,2.2)+rect(87,28,8,2.2)+rect(87,58,8,2.2)],['k',circ(30,17,9.5)+circ(70,17,9.5)+'M22 76Q24 58 50 58T78 76z'],['w',circ(50,37,29,25.5)],['k',circ(37.5,35,7,8.5)+circ(62.5,35,7,8.5)+circ(50,45,4.4,3)],['w',circ(39,33.5,2.6)+circ(61,33.5,2.6)],['r',heart(50,69,7.5)+circ(29,48,4,2.8)+circ(71,48,4,2.8)]]],
+['Schildkröte',[['b',rect(0,0,100,76)],['c',dots([[16,12],[22,22],[12,30],[88,10],[80,18],[94,26]],3)],['y','M0 66Q30 60 55 67T100 64V76H0z'],['r','M6 68V48M6 58L14 50M6 62L0 54',3.6],['p','M94 68V46M94 58L86 50M94 54L100 47',3.6],['o',circ(82,38,9.5,8.5)+'M66 48Q80 58 74 66Q62 62 56 50zM32 50Q18 58 22 66Q36 62 42 52zM22 42Q12 42 9 47Q18 50 26 47z'],['g','M20 46Q22 16 48 15T76 46Q48 54 20 46z'],['y','M42 22H54L59 31L54 40H42L37 31z'],['v','M27 32L34 26L37 34L33 42L25 41zM69 32L62 26L59 34L63 42L71 41z'],['k',circ(85,36,2.1)],['r',circ(79,42,2.8,1.9)+heart(48,31,5)]]],
+['Erdbeertorte',[['v',rect(0,0,100,76)],['w',dots([[10,12],[90,12],[8,40],[92,40],[24,24],[76,24]],2.4)],['c',circ(50,69,43,5.5)],['y',rect(16,34,68,33)],['r',rect(16,48,68,4.4)],['p','M14 30H86V39Q82 47 77 39Q72 49 66 39Q60 46 55 39Q50 50 44 39Q39 46 34 39Q28 48 23 39Q18 46 14 39z'],['w',circ(26,29,7.5,5)+circ(50,29,7.5,5)+circ(74,29,7.5,5)+rect(16,58,68,4)],['r','M19 20Q26 13 33 20Q32 27 26 31Q20 27 19 20zM43 20Q50 13 57 20Q56 27 50 31Q44 27 43 20zM67 20Q74 13 81 20Q80 27 74 31Q68 27 67 20z'],['g','M20 19L23 13L26 16L29 13L32 19L26 20zM44 19L47 13L50 16L53 13L56 19L50 20zM68 19L71 13L74 16L77 13L80 19L74 20z'],['o',rect(37,14,3.4,17)+rect(60,14,3.4,17)],['y',circ(38.7,9.5,2.6,4)+circ(61.7,9.5,2.6,4)]]]
 ];
 const FOTOS=window.FOTOS||[]; // optional fotos.js
-for(const f of FOTOS){f.pal=spread(f.pal);PICS.push([f.n,f])}
+const DRAWN=PICS.length;
+FOTOS.forEach((f,i)=>f.id='f'+i);for(const f of FOTOS){f.pal=spread(f.pal);PICS.push([f.n,f])}
 let own=[];try{own=JSON.parse(localStorage.getItem('rekas-eigene')||'[]')}catch(e){}
 for(const f of own)PICS.push([f.n,f]);
 const recipe=(i,d)=>PICS[i][1].lv?.[d]||SEED[d]?.[i]||[0,0]; // [seed, extra road slots]
@@ -157,7 +170,7 @@ const reachable=(g,x,ok)=>{for(let r=1;r<=REACH;r++){const i=(H-r)*W+x,c=g[i]>>3
 const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
 /* ---------- level builder ---------- */
-let SEED=[{},{0:[2,0],4:[2,0],8:[1,0],13:[1,0]},{0:[3,1],1:[1,0],2:[2,0],9:[2,1],10:[3,0],11:[1,0],12:[1,0]}]; // default [0,0]; every recipe was played through by the test driver
+let SEED=[{},{4:[2,0],8:[1,0],13:[1,0],23:[1,0]},{0:[3,1],1:[2,0],2:[2,0],8:[6,0],9:[2,1],10:[3,0],11:[1,0],12:[1,0],15:[1,0],16:[1,0],19:[1,0],21:[1,0],23:[1,1]}]; // default [0,0]; every recipe was played through by the test driver
 const GX=10,GY=10,CELL=38,LX=40,LY=422;
 const DIR=[[0,-1],[1,0],[0,1],[-1,0]];
 function build(level,diff,[seed,extra]=recipe(level,diff)){
@@ -223,12 +236,14 @@ function park(order,R,jam){
 }
 
 /* ---------- state ---------- */
-const VW=460,VH=846,SX=50,SY=28,SC=3.6,SB=SY+H*SC,ROAD=352,RING=600,NR=8,LANE=404;
+const VW=460,VH=846,SX=50,SY=28,SC=3.6,SB=SY+H*SC,ROAD=352,RING=675,NR=9,MAXS=8,LANE=404;
 let S,hist=[],level=0,diff=0,won={},best={},total=0,pen=0,time=0,skin=0,frame=0,first=true,sound=true,parts=[],conf=[],overlay='';
-try{const d=JSON.parse(localStorage.getItem('rekas-sandbus'));if(d){first=false;level=(d.level|0)%PICS.length;diff=Math.min(2,d.diff|0);won=d.won||{};best=d.best||{};total=d.total||0;skin=d.skin|0;frame=d.frame|0;sound=d.sound!==false}}catch(e){}
-const save=()=>{try{localStorage.setItem('rekas-sandbus',JSON.stringify({level,diff,won,best,total,skin,frame,sound}))}catch(e){}};
+try{const d=JSON.parse(localStorage.getItem('rekas-sandbus'));if(d){first=false;level=(d.level|0)%PICS.length;diff=Math.min(2,d.diff|0);won=d.won||{};best=d.best||{};if(!d.v){if(level>=15)level=((d.level|0)+DRAWN-15)%PICS.length;for(const o of [won,best])for(const k in o){const [a,q]=k.split('-');if(+a>=15){if(FOTOS[a-15])o['f'+(a-15)+'-'+q]=o[k];delete o[k]}}}total=d.total||0;skin=d.skin|0;frame=d.frame|0;sound=d.sound!==false}}catch(e){}
+const save=()=>{try{localStorage.setItem('rekas-sandbus',JSON.stringify({v:3,level,diff,won,best,total,skin,frame,sound}))}catch(e){}};
+/* some levels lend one or two rainbow buses that take every colour */
+const jokers=(l,d)=>d===0?+(l%4===2):d===1?+(l%3===1):[2,1,0][l%3];
 function fresh(l,d,rec){const b=build(l,d,rec);flip=0;
-  return{g:b.g,buses:b.buses,max:b.slots,plus:Math.min(DIFF[d].plus,NR-b.slots),phase:0,left:W*H,moving:1,done:0,tick:0}}
+  return{g:b.g,buses:b.buses,max:b.slots,plus:Math.min(DIFF[d].plus,MAXS-b.slots),phase:0,left:W*H,moving:1,done:0,tick:0,joker:jokers(l,d)}}
 /* a running game survives closing the page */
 const pack=o=>({...o,g:String.fromCharCode(...o.g)}),unpack=o=>({...o,g:Uint8Array.from(o.g,c=>c.charCodeAt(0))});
 function keepGame(){try{if(!S||S.done===1||!S.buses.some(b=>b.mode!=='lot'))return;
@@ -238,9 +253,10 @@ function resume(){
     COL=palette(level);mixLut();REACH=PICS[level][1].pal?5:1;S=unpack(d.S);S.done=0;S.moving=1;pen=d.pen;time=d.time;hist=d.hist.map(unpack);hud();return true}catch(e){return false}
 }
 function start(l){
-  try{localStorage.removeItem('rekas-spiel')}catch(e){}hintId=-1;
+  try{localStorage.removeItem('rekas-spiel')}catch(e){}hintId=-1;film=[];every=60;
   level=l%PICS.length;COL=palette(level);mixLut();S=fresh(level,diff);pen=time=0;
   hist=[];parts=[];conf=[];hide();save();hud();
+  if(S.joker)toast(S.joker>1?'Hier hast du zwei Regenbogenbusse. Sie nehmen jede Farbe.':'Hier hast du einen Regenbogenbus. Er nimmt jede Farbe.');
 }
 /* test driver: plays silently, sparing with road slots; proves that a level can be solved */
 let dry=false;
@@ -259,6 +275,19 @@ function silent(fn){const keep=S,keepFlip=flip,reach=REACH;dry=true;try{return f
 const solvable=(l,d,rec)=>!!silent(()=>{const R=rng(l*31+d);return STYLES.some(([th,rnd])=>{S=fresh(l,d,rec);return drive(th,rnd,R)})});
 /* hint: only names a bus from which the driver really reaches the end */
 let hintId=-1,toastT;
+/* time lapse: a few dozen sand frames per game, played backwards in the win dialog */
+let film=[],every=60;
+function shoot(){if(S.tick%every)return;film.push([S.tick,S.g.slice()]);if(film.length>70){film=film.filter((_,i)=>i%2===0);every*=2}}
+function playFilm(c,back){
+  const seq=film.map(f=>f[1]),full=Uint8Array.from(picture(level),v=>v<<3|2);if(back)seq.reverse();
+  if(back)seq.push(full);else{seq.unshift(full);seq.push(new Uint8Array(W*H))}
+  const t=document.createElement('canvas');t.width=W;t.height=H;const x=t.getContext('2d'),im=x.createImageData(W,H),u=new Uint32Array(im.data.buffer),T0=performance.now(),D=calm?1:3200;
+  const step=now=>{if(!c.isConnected)return;const k=Math.min(1,Math.max(0,(now-T0)/D)),g=seq[Math.round(k*(seq.length-1))];
+    for(let i=0;i<u.length;i++)u[i]=g[i]?LUT[g[i]]:0;x.putImageData(im,0,0);
+    on(c,720,548,()=>{if(level===0)message(0,0,720);else{X.fillStyle='#7c4668';X.fillRect(0,0,720,548)}X.imageSmoothingEnabled=false;X.drawImage(t,0,0,720,548)});
+    if(k<1)requestAnimationFrame(step)};
+  step(T0);
+}
 const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),3200)};
 function hint(){
   if(S.done||overlay)return;
@@ -271,14 +300,14 @@ function think(){
   const end=performance.now()+2500,id=silent((keep,f)=>{const R=rng(S.tick);
     for(const [th,rnd] of STYLES)for(const k of c){if(performance.now()>end)return null;S=structuredClone(keep);flip=f;const b=S.buses.find(b=>b.id===k);b.bump=0;if(tap(b)&&drive(th,rnd,R))return k}
     return null});
-  if(id==null)return toast(c.length?'Ich finde gerade keinen sicheren Weg. „Zurück“ oder „+1 Platz“ hilft.':'Gerade passt kein freier Bus. Warte kurz oder mach den Weg frei.');
+  if(id==null)return toast(c.length?S.joker?'Ich finde keinen sicheren Weg. Zeit für den Regenbogenbus!':'Ich finde gerade keinen sicheren Weg. „Zurück“ oder „+1 Platz“ hilft.':'Gerade passt kein freier Bus. Warte kurz oder mach den Weg frei.');
   hintId=id;pen+=100;toast('Nimm den leuchtenden Bus. Der Tipp kostet 100 Punkte.');beep(880,.15,'sine',.1);
 }
 async function tune(l,d,first){ // find a recipe that works
-  for(let x=first;x<=NR-DIFF[d].slots;x++)for(let s=0;s<8;s++){await new Promise(r=>setTimeout(r));if(solvable(l,d,[s,x]))return[s,x]}
+  for(let x=first;x<=MAXS-DIFF[d].slots;x++)for(let s=0;s<8;s++){await new Promise(r=>setTimeout(r));if(solvable(l,d,[s,x]))return[s,x]}
   return null;
 }
-const inUse=()=>S.buses.filter(b=>b.mode==='way'||b.mode==='merge'||b.mode==='road').length;
+const inUse=()=>S.buses.filter(b=>!b.joker&&(b.mode==='way'||b.mode==='merge'||b.mode==='road')).length;
 const occNow=()=>{const o=new Uint8Array(GX*GY);for(const b of S.buses)if(b.mode==='lot'||b.mode==='way'&&b.trav<b.len*CELL)for(const c of cellsOf(b))o[c[1]*GX+c[0]]=1;return o};
 const mid=b=>b.d%2?[LX+(b.x+b.len/2)*CELL,LY+(b.y+.5)*CELL]:[LX+(b.x+.5)*CELL,LY+(b.y+b.len/2)*CELL];
 const snap=()=>{if(dry)return;hist.push(structuredClone(S));if(hist.length>40)hist.shift()};
@@ -301,13 +330,25 @@ function tap(b){
   beep(420,.09,'triangle',.12);beep(560,.12,'triangle',.1,.07);if(!dry){hud();keepGame()}return true;
 }
 const ringX=i=>((S.phase+i*RING/NR)%RING)-35;
+function sendJoker(){
+  if(S.done===1||!S.joker||S.buses.some(b=>b.joker&&['way','merge','road'].includes(b.mode)))return;
+  snap();S.joker--;S.done=0;const x=VW-20,y=VH+50;
+  S.buses.push({joker:1,c:0,len:3,id:1000+S.tick,fill:0,cap:Math.min(260,S.left),mode:'way',path:[[x,y],[x,LANE],[VW/2,LANE]],seg:0,px:x,py:y,ang:0,rem:y-LANE+x-VW/2,trav:999,side:1});
+  [523,659,784,988].forEach((f,i)=>beep(f,.12,'triangle',.12,i*.07));hide();hud();keepGame();
+}
+function relieve(c){ // a grain taken by the rainbow bus is one less for the last bus of that colour
+  let t=null;for(const b of S.buses)if(!b.joker&&b.c===c&&b.cap>b.fill&&['lot','way','merge','road'].includes(b.mode)){const v=(b.mode==='lot'?1000:0)+b.id;if(!t||v>t.v)t={v,b}}
+  if(!t)return;t.b.cap--;
+  if(t.b.mode==='lot'&&!t.b.cap){const [x,y]=mid(t.b);t.b.mode='gone';if(!calm)for(let k=0;k<8;k++)conf.push({x,y,vx:(Math.random()-.5)*4,vy:-2-Math.random()*2,c:k%2?'#ffffff':COL[c],r:y+50})}
+}
+const lotEmpty=()=>!S.buses.some(b=>b.mode==='lot');
 const halfLen=b=>b.len*CELL/2-3;
 function tick(){
-  if(!dry&&!S.done)time++;
+  if(!dry&&!S.done&&!lotEmpty())time++;
   S.tick++;
   const rush=!S.buses.some(b=>b.mode==='lot')?1.8:1;
   const v=2*rush;S.phase=(S.phase+v)%RING;
-  if(!dry&&S.tick%300===0)keepGame();
+  if(!dry){shoot();if(S.tick%300===0)keepGame()}
   if(S.moving||S.dirty){S.dirty=0;S.moving=fall(S.g)}
   for(const b of S.buses){
     if(b.bump){b.bump+=1;if(b.bump>22)b.bump=0}
@@ -335,18 +376,18 @@ function tick(){
       b.px=ringX(b.slot);
       const a=Math.max(0,Math.round((b.px-32-SX)/SC)),z=Math.min(W,Math.round((b.px+32-SX)/SC));
       let got=0;
-      for(let x=a;x<z&&b.fill<b.cap;x++){if((x+S.tick)%2)continue;const i=reachable(S.g,x,c=>c===b.c);
-        if(i>=0){S.dirty=1;S.g[i]=0;b.fill++;S.left--;got++;
-          if(!dry&&parts.length<260)parts.push({x:SX+x*SC,y:SB,tx:(Math.random()-.5)*26-4,b:b.id,t:0,c:b.c})}}
+      for(let x=a;x<z&&b.fill<b.cap;x++){if((x+S.tick)%2)continue;const i=reachable(S.g,x,c=>b.joker||c===b.c);
+        if(i>=0){const col=S.g[i]>>3;if(b.joker)relieve(col);S.dirty=1;S.g[i]=0;b.fill++;S.left--;got++;
+          if(!dry&&parts.length<260)parts.push({x:SX+x*SC,y:SB,tx:(Math.random()-.5)*26-4,b:b.id,t:0,c:col})}}
       if(got&&S.tick%5===0)beep(700+b.fill/b.cap*500+Math.random()*80,.03,'sine',.025);
-      if(b.fill>=b.cap){b.mode='leave';b.t=0;if(!dry&&!calm)for(let k=0;k<7;k++)conf.push({x:b.px,y:ROAD-14,vx:(Math.random()-.5)*4,vy:-2-Math.random()*2.5,c:k%2?'#ffffff':COL[b.c],r:ROAD+30});beep(660,.1,'triangle',.12);beep(880,.1,'triangle',.12,.09);beep(1100,.16,'triangle',.12,.18);if(!dry)hud()}
+      if(b.fill>=b.cap){b.mode='leave';b.t=0;if(!dry&&!calm)for(let k=0;k<7;k++)conf.push({x:b.px,y:ROAD-14,vx:(Math.random()-.5)*4,vy:-2-Math.random()*2.5,c:b.joker?BASE[1+k]:k%2?'#ffffff':COL[b.c],r:ROAD+30});beep(660,.1,'triangle',.12);beep(880,.1,'triangle',.12,.09);beep(1100,.16,'triangle',.12,.18);if(!dry)hud()}
     }else if(b.mode==='leave'){b.px=ringX(b.slot);b.t+=1/22;if(b.t>=1){b.mode='gone';b.slot=null}}
   }
   if(!S.done&&S.left===0){S.done=1;if(!dry)win()}
   // stuck: road full, everybody arrived, sand at rest, no matching grain at the bottom
   if(!S.done&&!S.moving&&S.tick%15===0){
-    const on=S.buses.filter(b=>b.mode==='road');
-    if(on.length>=S.max){const e=exposed(S.g);if(!on.some(b=>e[b.c]>0)){S.done=2;if(!dry)lose()}}
+    const on=S.buses.filter(b=>b.mode==='road'&&!b.joker);
+    if(on.length>=S.max&&!S.buses.some(b=>b.joker&&['way','merge','road'].includes(b.mode))){const e=exposed(S.g);if(!on.some(b=>e[b.c]>0)){S.done=2;if(!dry)lose()}}
   }
 }
 
@@ -430,8 +471,9 @@ function scene(){
   X.fillStyle='#f6c6dc';X.fillRect(0,SB+89,VW,VH);X.fillStyle='#a86a9d';X.fillRect(VW/2-34,SB+84,68,8);
   rr(LX-4,LY-2,GX*CELL+8,GY*CELL+6,14,'#ffdcea');
 }
+const BOW=['#e8395f','#ff9850','#ffd84f','#55b972','#4f7fe3','#a274e0'];
 function topBus(b){ // seen from above, nose up
-  const h=b.len*CELL-6,w=28,c=COL[b.c];let x,y,a;
+  const h=b.len*CELL-6,w=28,c=b.joker?'#ffffff':COL[b.c];let x,y,a;
   if(b.mode==='lot'){[x,y]=mid(b);a=b.d*Math.PI/2;if(b.bump){const k=Math.sin(b.bump/22*Math.PI)*Math.min(b.reach,26);x+=DIR[b.d][0]*k;y+=DIR[b.d][1]*k}}
   else{x=b.px;y=b.py;a=b.ang}
   X.save();X.translate(x+2,y+5);X.rotate(a);rr(-w/2,-h/2,w,h,8,'#3b2a4d44');X.restore();
@@ -444,22 +486,22 @@ function topBus(b){ // seen from above, nose up
   rr(-w/2+4,h/2-9,w-8,4,2,'#26354f');
   rr(-w/2+4,-h/2+14,w-8,h-26,5,tone(c,.2));
   X.fillStyle=tone(c,.55);X.fillRect(-w/2+6,-h/2+16,2,h-30);
-  sym(b.c,0,b.len===2?16.5:27,b.len===2?1:1.25,-a);hat(skin,0,-h/2+(skin===2?5:12),1,c);
+  if(b.joker)BOW.forEach((q,i)=>{X.fillStyle=q;X.fillRect(-w/2+2,-h/2+14+i*(h-26)/6,w-4,(h-26)/6+.4)});else sym(b.c,0,b.len===2?16.5:27,b.len===2?1:1.25,-a);hat(skin,0,-h/2+(skin===2?5:12),1,c);
   // arrow
   const s=b.len===2?.78:1.1;X.translate(0,b.len===2?-2:-8);X.scale(s,s);X.beginPath();X.moveTo(0,-9);X.lineTo(8,0);X.lineTo(3.2,0);X.lineTo(3.2,11);X.lineTo(-3.2,11);X.lineTo(-3.2,0);X.lineTo(-8,0);X.closePath();
   X.lineJoin='round';X.lineWidth=3;X.strokeStyle=tone(c,-.45);X.stroke();X.fillStyle='#fff';X.fill();
   X.restore();
 }
 function sideBus(b){ // on the road: open-top bus with its load
-  const c=COL[b.c],x=b.px,y=b.at||ROAD-6,f=b.fill/b.cap;
+  const c=b.joker?'#ff9ac8':COL[b.c],x=b.px,y=b.at||ROAD-6,f=b.cap?b.fill/b.cap:1;
   X.save();X.translate(x,y);if(b.mode==='leave'){const k=1-b.t*b.t;X.translate(0,-b.t*16);X.scale(k,k);X.globalAlpha=k}
   X.fillStyle='#3b2a4d55';X.beginPath();X.ellipse(0,21,34,4,0,0,7);X.fill();
   if(f>0){X.fillStyle=tone(c,.12);X.beginPath();X.moveTo(-29,2);X.quadraticCurveTo(-6,2-26*f,17,2);X.closePath();X.fill()}
-  rr(-32,-4,64,22,5,tone(c,-.25));rr(-32,-4,64,18,5,c);
+  rr(-32,-4,64,22,5,tone(c,-.25));rr(-32,-4,64,18,5,c);if(b.joker)BOW.forEach((q,i)=>{X.fillStyle=q;X.fillRect(-29+i*7.4,-3,7.6,16)});
   rr(15,-17,18,33,6,c);rr(20,-13,11,12,3,'#bfe9f7');rr(20,-13,11,4,2,'#eefaff');
   rr(-30,-2,44,3,1.5,tone(c,.45));rr(29,7,5,4,2,'#fff3a8');
   for(const w of [-19,19]){X.fillStyle='#2d2740';X.beginPath();X.arc(w,17,6.5,0,7);X.fill();X.fillStyle='#d9d3e8';X.beginPath();X.arc(w,17,2.6,0,7);X.fill()}
-  X.font='800 13px "Baloo 2",sans-serif';X.textAlign='center';X.lineWidth=3.5;X.strokeStyle='#3b2a4d';X.fillStyle='#fff';const t=Math.floor(f*100)+'%';X.strokeText(t,-8,13);X.fillText(t,-8,13);sym(b.c,24,7,.75);hat(skin,24,skin===2?-17:-19,.85,c);
+  X.font='800 13px "Baloo 2",sans-serif';X.textAlign='center';X.lineWidth=3.5;X.strokeStyle='#3b2a4d';X.fillStyle='#fff';const t=Math.floor(f*100)+'%';if(!b.icon)X.strokeText(t,-8,13);if(!b.icon){X.fillText(t,-8,13)}if(!b.joker)sym(b.c,24,7,.75);hat(skin,24,skin===2?-17:-19,.85,c);
   X.restore();
 }
 function draw(){
@@ -480,7 +522,7 @@ function draw(){
 let last=0,acc=0;
 function loop(t){
   acc+=Math.min(100,t-last);last=t;
-  if(!overlay||overlay==='win'||overlay==='lose')while(acc>=16.6){tick();acc-=16.6}else acc=0;
+  if(!overlay||overlay==='win'||overlay==='lose')while(acc>=16.6){tick();acc-=16.6;for(let k=0;k<3&&!S.done&&lotEmpty();k++)tick()}else acc=0; // nothing left to tap: four times as fast
   if(slotShake>0){slotShake-=.05;$('slots').style.transform=`translateX(${Math.sin(slotShake*30)*5*Math.max(0,slotShake)}px)`}
   draw();requestAnimationFrame(loop);
 }
@@ -490,11 +532,13 @@ function hud(){
   $('ttl').textContent=PICS[level][0];
   $('slots').textContent=`Plätze ${inUse()}/${S.max}`;
   $('bPlus').disabled=!S.plus;$('bUndo').disabled=!hist.length;
+  const j=$('bJoker');j.hidden=!jokers(level,diff);j.disabled=!S.joker;j.setAttribute('aria-label','Regenbogenbus schicken, noch '+S.joker);j.lastChild.textContent=S.joker;
+  if(!j.hidden)on(j.firstChild,120,78,()=>{X.scale(1.62,1.62);sideBus({joker:1,icon:1,mode:'road',px:37,at:23,fill:0,cap:1})});
   $('bSnd').textContent=sound?'Ton an':'Ton aus';$('bSnd').setAttribute('aria-pressed',sound);
 }
 const show=(k,h)=>{overlay=k;$('box').innerHTML=h;$('ov').classList.add('on')};
 function hide(){overlay='';$('ov').classList.remove('on')}
-function undo(){if(hist.length){pen+=50;S=hist.pop();parts=[];hintId=-1;hide();hud();keepGame()}}
+function undo(){if(hist.length){pen+=50;S=hist.pop();parts=[];hintId=-1;film=film.filter(f=>f[0]<=S.tick);hide();hud();keepGame()}}
 function plus(){if(S.plus){pen+=200;S.plus--;S.max++;if(S.done===2)S.done=0;hide();hud();keepGame()}}
 const pts=n=>n.toLocaleString('de-DE');
 /* base per difficulty + 10 per second under par - help used; never below half the base */
@@ -506,7 +550,7 @@ function win(){
   if(!calm)for(let i=0;i<120;i++)conf.push({x:VW/2,y:260,vx:(Math.random()-.5)*11,vy:-Math.random()*9,c:COL[1+i%(COL.length-1)]});
   const at=S;setTimeout(()=>{if(S!==at)return;
     show('win','<h2>'+(level?'Bild abgetragen!':'I love you, Reka')+'</h2><canvas></canvas><p><b class="big">'+pts(got)+' Punkte</b><br>'+(record?(old?'Neuer Bestwert! Vorher '+pts(old):'Dein erster Bestwert für '+DIFF[diff].n):'Bestwert: '+pts(old))+'<br>Gesamt: '+pts(total)+(fresh.length?'<br><b>Neu freigeschaltet: '+fresh.join(', ')+'</b>':'')+'</p><div class="row"><button class="go" id="oNext">Nächstes Bild</button><button id="oPick">Bilder</button><button id="oAgain">Nochmal</button>'+(fresh.length?'<button id="oShop">Sammlung</button>':'')+'</div>');
-    const pic=$('box').querySelector('canvas');if(level)paintGrid(pic,level);else on(pic,720,548,()=>message(0,0,720));
+    const pic=$('box').querySelector('canvas');playFilm(pic,level>0);
     if(fresh.length)$('oShop').onclick=shop;
     $('oNext').onclick=()=>start(level+1);$('oPick').onclick=()=>{pick=diff;album()};$('oAgain').onclick=()=>start(level)},level?1300:3600);
 }
@@ -520,12 +564,12 @@ function shop(){
 }
 function lose(){
   beep(220,.3,'sawtooth',.06);beep(160,.4,'sawtooth',.06,.2);
-  show('lose',`<h2>Stau auf der Straße</h2><p>Alle Plätze sind belegt und keiner dieser Busse kommt an seine Farbe.</p><div class="row"><button class="go" id="oUndo">Letzten Zug zurück</button>${S.plus?'<button id="oPlus">+1 Platz</button>':''}<button id="oNew">Neu starten</button></div>`);
-  $('oUndo').onclick=undo;$('oNew').onclick=()=>start(level);if(S.plus)$('oPlus').onclick=plus;
+  show('lose',`<h2>Stau auf der Straße</h2><p>Alle Plätze sind belegt und keiner dieser Busse kommt an seine Farbe.</p><div class="row"><button class="go" id="oUndo">Letzten Zug zurück</button>${S.joker?'<button id="oJoker">Regenbogenbus</button>':''}${S.plus?'<button id="oPlus">+1 Platz</button>':''}<button id="oNew">Neu starten</button></div>`);
+  $('oUndo').onclick=undo;$('oNew').onclick=()=>start(level);if(S.plus)$('oPlus').onclick=plus;if(S.joker)$('oJoker').onclick=sendJoker;
 }
 function album(){
   if(overlay&&!['win','album','make','shop'].includes(overlay))return;
-  show('album','<h2>Rekas Sandbilder</h2><p>Gesamt: '+pts(total)+' Punkte</p><div id="diff">'+DIFF.map((d,i)=>`<button data-d="${i}" aria-pressed="${i===pick}">${d.n}</button>`).join('')+`</div><p class="note">${DIFF[pick].t}</p><div id="album">`+PICS.map((p,i)=>`<button data-i="${i}"><canvas></canvas>${esc(p[0])}<span role="img" aria-label="${[0,1,2].filter(d=>won[key(i,d)]).length} von 3 geschafft">${[0,1,2].map(d=>won[key(i,d)]?'♥':'♡').join('')}</span><small>${best[key(i,pick)]?pts(best[key(i,pick)])+' P.':'Noch offen'}</small></button>`).join('')+'<button id="oMake"><i>+</i>Eigenes Foto</button></div><div class="row"><button class="go" id="oClose">Weiterspielen</button><button id="oShop">Sammlung</button>'+(own.length?'<button id="oDel">Eigene löschen</button>':'')+'</div><input type="file" id="fFile" accept="image/*" hidden>');
+  show('album','<h2>Rekas Sandbilder</h2><p>Gesamt: '+pts(total)+' Punkte</p><div id="diff">'+DIFF.map((d,i)=>`<button data-d="${i}" aria-pressed="${i===pick}">${d.n}</button>`).join('')+`</div><p class="note">${DIFF[pick].t}</p><div id="album">`+PICS.map((p,i)=>`<button data-i="${i}"><canvas></canvas>${esc(p[0])}<span role="img" aria-label="${[0,1,2].filter(d=>won[key(i,d)]).length} von 3 geschafft">${[0,1,2].map(d=>won[key(i,d)]?'♥':'♡').join('')}</span><small>${best[key(i,pick)]?pts(best[key(i,pick)])+' P.':'Noch offen'}</small></button>`).join('')+'<button id="oMake"><i>+</i>Eigenes Foto</button></div><div class="row"><button class="go" id="oClose">Weiterspielen</button><button id="oShop">Sammlung</button>'+(own.length?'<button id="oDel">Eigene löschen</button>':'')+'</div><p class="note" style="margin:14px 0 0">Version '+VERSION+'</p><input type="file" id="fFile" accept="image/*" hidden>');
   for(const b of $('album').querySelectorAll('[data-i]')){const c=b.querySelector('canvas');paintGrid(c,+b.dataset.i);b.onclick=()=>{diff=pick;start(+b.dataset.i)}}
   for(const b of $('diff').children)b.onclick=()=>{pick=+b.dataset.d;album();$('diff').children[pick].focus()};
   $('oShop').onclick=shop;
@@ -596,11 +640,11 @@ cv.addEventListener('pointerdown',e=>{
   const b=S.buses.find(b=>b.mode==='lot'&&cellsOf(b).some(c=>c[0]===cx&&c[1]===cy));if(b)tap(b);
 });
 addEventListener('pointerdown',()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}},true);
-$('bAlbum').onclick=()=>{pick=diff;album()};$('bNew').onclick=()=>start(level);$('bUndo').onclick=undo;$('bPlus').onclick=plus;$('bHint').onclick=hint;
+$('bAlbum').onclick=()=>{pick=diff;album()};$('bNew').onclick=()=>start(level);$('bUndo').onclick=undo;$('bPlus').onclick=plus;$('bHint').onclick=hint;$('bJoker').onclick=sendJoker;
 addEventListener('pagehide',keepGame);document.addEventListener('visibilitychange',()=>{if(document.hidden)keepGame()});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{}); // offline play
 $('bSnd').onclick=()=>{sound=!sound;save();hud()};
-window.sandbus={hint,shop,keepGame,setTotal:v=>{total=v;save()},get hintId(){return hintId},spread,lab,rgb,setLv:(i,v)=>PICS[i][1].lv=v,PICS,solvable,tune,toSand,maker,DIFF,setDiff:d=>diff=d,setSeed:v=>SEED=v,exposed,plus,start,tap,tick,build,get S(){return S},inUse,wayOut,occNow}; // for tests
+window.sandbus={sendJoker,jokers,DRAWN,get film(){return film},hint,shop,keepGame,setTotal:v=>{total=v;save()},get hintId(){return hintId},spread,lab,rgb,setLv:(i,v)=>PICS[i][1].lv=v,PICS,solvable,tune,toSand,maker,DIFF,setDiff:d=>diff=d,setSeed:v=>SEED=v,exposed,plus,start,tap,tick,build,get S(){return S},inUse,wayOut,occNow}; // for tests
 size();if(resume())toast('Dein Spiel geht weiter.');else start(level);if(first)album();requestAnimationFrame(loop);
 }
 </script></body></html>
