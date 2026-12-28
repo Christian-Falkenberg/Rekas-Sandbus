@@ -59,7 +59,7 @@ button:focus-visible{outline:3px solid #1d56c9;outline-offset:2px}
 <script>
 {
 const $=i=>document.getElementById(i);
-const VERSION='6.1';
+const VERSION='7';
 /* ---------- colours: index 0 is empty ---------- */
 const BASE=['','#e8395f','#ff9850','#ffd84f','#55b972','#4f7fe3','#7fdcea','#fff1dc','#ff9ac8','#a5593a','#a274e0','#44337a'];
 const C={r:1,o:2,y:3,g:4,b:5,c:6,w:7,p:8,m:9,v:10,k:11};
@@ -73,50 +73,52 @@ const lab=c=>{const l=c.map(v=>{v/=255;return v>.04045?((v+.055)/1.055)**2.4:v/1
 const d2=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
 const unlab=([l,a,b])=>{const y=(l+16)/116,f=[y+a/500,y,y-b/200].map(t=>t**3>.008856?t**3:(t-16/116)/7.787),X=f[0]*.9505,Y=f[1],Z=f[2]*1.089;
   return[3.2406*X-1.5372*Y-.4986*Z,-.9689*X+1.8758*Y+.0415*Z,.0557*X-.204*Y+1.057*Z].map(v=>{v=Math.max(0,Math.min(1,v));return 255*(v>.0031308?1.055*v**(1/2.4)-.055:12.92*v)})};
-const GAP=27; // smallest allowed distance between two bus colours (CIELAB)
-function spread(pal){ // push similar colours apart so buses can be told from each other
-  let P=pal.map(h=>lab(rgb(h)));
-  for(let n=0;n<200;n++){let hit=0;
-    for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){let d=Math.sqrt(d2(P[i],P[j]));if(d>=GAP)continue;hit=1;
-      const v=d<1?[1,0,0]:P[i].map((q,k)=>(q-P[j][k])/d),m=(GAP+1-d)*.35;P[i]=P[i].map((q,k)=>q+v[k]*m);P[j]=P[j].map((q,k)=>q-v[k]*m)}
-    P=P.map(q=>lab(unlab([Math.max(7,Math.min(96,q[0])),q[1],q[2]])));if(!hit)break}
-  return P.map(q=>'#'+unlab(q).map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''));
-}
-
 /* ---------- photo -> sand ---------- */
-const avg=A=>[0,1,2].map(i=>A.reduce((s,q)=>s+q[i],0)/A.length);
-const near=(q,C,ids)=>{let b=ids[0],m=1e9;for(const k of ids){const d=d2(q,C[k]);if(d<m){m=d;b=k}}return b};
 function polish(d,w,h,wb){ // sharpen a little; optionally take out a colour cast
   const cl=v=>v<0?0:v>255?255:v;
   if(wb)for(let q=0;q<3;q++){const n=new Uint32Array(256);for(let i=q;i<d.length;i+=4)n[d[i]]++;const at=p=>{let k=0,v=0;while(v<255&&(k+=n[v])<w*h*p)v++;return v},a=at(.03),b=Math.max(at(.93),a+20);for(let i=q;i<d.length;i+=4)d[i]=cl(d[i]*.38+.62*(12+(d[i]-a)/(b-a)*225))}
   const o=d.slice();for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let q=0;q<3;q++){const i=(y*w+x)*4+q,m=(o[(y?y-1:0)*w*4+x*4+q]+o[(y<h-1?y+1:y)*w*4+x*4+q]+o[y*w*4+(x?x-1:0)*4+q]+o[y*w*4+(x<w-1?x+1:x)*4+q])/4;d[i]=cl(o[i]+.45*(o[i]-m))}
 }
-function families(d){ // similar shades form one family: every blue goes into the blue bus
-  const N=W*H,G=[],F=c=>[c[0]*.62,c[1],c[2]];
+/* Colours the way people name them. First the bus, then the sand shades that belong to it. */
+const NAMED=[['Rot','#ff1f3d','#e02a34','#b81828','#7d0f1c','#c41c48','#e8505a'],['Orange','#ff8410','#ff8a1c','#e87420','#f59a4a','#d87838','#f0a060'],['Gelb','#ffd60a','#ffd83a','#eab820','#fff08a','#f8dc70','#cc9a18'],
+  ['Hellgrün','#a4e61e','#a8dc48','#c4e68a','#90c83c'],['Grün','#22b83c','#3fa03f','#5fae52','#2c7a32'],['Dunkelgrün','#0a6b3c','#1c5a30','#24482a','#0f3f2c'],
+  ['Türkis','#08cfc2','#1fb8b2','#6fdcd4','#128a8c'],['Hellblau','#66ccff','#74c2f2','#a6d8f8','#58b0ea'],['Blau','#1668ff','#2f78e2','#2358bc','#4688dc'],['Dunkelblau','#28309c','#232c70','#34409a','#1a1f4c'],
+  ['Lila','#8a2cf5','#7d3fc6','#5b2a92','#9450d2','#8a66b8','#46285e'],['Flieder','#bb9bff','#b192e2','#cdbcf0','#c0a8e8'],['Pink','#ff2a98','#e23492','#c02878','#ee58a8'],['Rosa','#ffa3d0','#f29cc0','#f9c4d8','#e888ac'],
+  ['Braun','#a55a24','#8c5229','#643818','#9a5c30','#a06a54'],['Sand','#e8b676','#dbae74','#c69a62','#ecca9c','#dcaa8a'],['Creme','#fff0cf','#fbeccf','#f2e2c0','#f6e8d8'],['Weiß','#ffffff','#ffffff','#eef0f6','#e2e6f0','#d2d6e0'],
+  ['Grau','#a3a9b8','#a2a4aa','#7c7e84','#b4b6bc'],['Schwarz','#34303f','#17171b','#2c2b30','#050506']];
+const CORE=NAMED.map(n=>/^(Rot|Orange|Gelb|Grün|Blau|Hellblau|Lila|Rosa|Weiß|Pink|Schwarz)$/.test(n[0])?1.5:n[0]==='Grau'?.4:1); // everyday names stay longest
+/* how different two colours feel: the hue counts most, brightness less */
+const feel=c=>{const [L,a,b]=lab(c),C=Math.hypot(a,b),k=C?118/(C+28+L*.32):0;return[L*.62,a*k,b*k]};
+function families(d,most=11){ // sorts the sand by colour name and nudges stray shades towards it; the light stays, so the picture stays sharp
+  const N=W*H,K=NAMED.length,R=NAMED.map(n=>n.slice(2).map(h=>feel(rgb(h)))),G=[];
   for(let i=0;i<N;i++){const s=[0,0,0];for(let a=0;a<Z;a++)for(let b=0;b<Z;b++){const p=(((i/W|0)*Z+a)*PW+i%W*Z+b)*4;for(let q=0;q<3;q++)s[q]+=d[p+q]}G.push(s.map(v=>v/Z/Z))}
-  const L=G.map(c=>F(lab(c))),T=L.filter((_,i)=>i%5===0);let C=[avg(T)];
-  while(C.length<14)C.push(avg(T.map(q=>[Math.min(...C.map(c=>d2(q,c))),q]).sort((a,b)=>b[0]-a[0]).slice(0,30).map(a=>a[1])));
-  let ids=C.map((_,k)=>k),a;
-  for(let n=0;n<16;n++){a=T.map(q=>near(q,C,ids));C=C.map((c,k)=>{const M=T.filter((_,i)=>a[i]===k);return M.length?avg(M):c})}
-  a=L.map(q=>near(q,C,ids));let cnt=C.map((_,k)=>a.filter(v=>v===k).length);ids=ids.filter(k=>cnt[k]);
-  const join=(i,j)=>{C[i]=C[i].map((v,q)=>(v*cnt[i]+C[j][q]*cnt[j])/(cnt[i]+cnt[j]));cnt[i]+=cnt[j];ids=ids.filter(k=>k!==j)};
-  for(;ids.length>3;){let m=[1e9];for(const i of ids)for(const j of ids)if(i<j){const e=Math.sqrt(d2(C[i],C[j]))*(Math.min(cnt[i],cnt[j])<N*.025?.45:1);if(e<m[0])m=[e,i,j]}
-    if(m[0]>=21&&ids.length<=9||m[0]>=11&&ids.length<=6)break;cnt[m[1]]>=cnt[m[2]]?join(m[1],m[2]):join(m[2],m[1])}
-  a=L.map(q=>near(q,C,ids));
-  for(let pass=0;pass<2;pass++)a=a.map((v,i)=>{const x=i%W,y=i/W|0,n={};let b=v,m=0;for(let j=-1;j<2;j++)for(let k=-1;k<2;k++){const X=x+k,Y=y+j;if(X<0||Y<0||X>=W||Y>=H)continue;const c=a[Y*W+X];n[c]=(n[c]||0)+(j||k?1:1.5);if(n[c]>m){m=n[c];b=c}}return m>=5?b:v});
+  const blur=G.map((c,i)=>{const x=i%W,y=i/W|0,s=[0,0,0];let n=0;for(let j=-1;j<2;j++)for(let k=-1;k<2;k++){const X=x+k,Y=y+j;if(X<0||Y<0||X>=W||Y>=H)continue;const w=j||k?1:3,g=G[Y*W+X];n+=w;for(let q=0;q<3;q++)s[q]+=g[q]*w}return s.map(v=>v/n)});
+  const T=blur.map(c=>{const f=feel(c);return R.map(r=>Math.min(...r.map(q=>d2(f,q))))});
+  let ids=NAMED.map((_,k)=>k);const pick=t=>{let b=ids[0];for(const k of ids)if(t[k]<t[b])b=k;return b};
+  const B=NAMED.map(n=>feel(rgb(n[1])));
+  for(;;){ // drop the name that is missed least until few and clearly different ones are left
+    const n=new Array(K).fill(0),loss=new Array(K).fill(0),twin=ids.map(k=>Math.min(...ids.filter(j=>j!==k).map(j=>Math.sqrt(d2(B[k],B[j])))));
+    for(const t of T){const b=pick(t);n[b]++;let m=1e9;for(const k of ids)if(k!==b&&t[k]<m)m=t[k];loss[b]+=Math.sqrt(m)-Math.sqrt(t[b])}
+    let w=null,m=1e9;ids.forEach((k,i)=>{const v=loss[k]*CORE[k]*(twin[i]<30?.45:1);if(v<m){m=v;w=k}});
+    if(ids.length<=4||ids.length<=most&&m>N*.2&&n[w]>N*.014)break;ids=ids.filter(k=>k!==w)}
+  let a;for(;;){a=T.map(pick);
+  for(let pass=0;pass<3;pass++)a=a.map((v,i)=>{const x=i%W,y=i/W|0,n={};let b=v,m=0;for(let j=-1;j<2;j++)for(let k=-1;k<2;k++){const X=x+k,Y=y+j;if(X<0||Y<0||X>=W||Y>=H)continue;const c=a[Y*W+X];n[c]=(n[c]||0)+(j||k?1:1.5);if(n[c]>m){m=n[c];b=c}}return m>=5?b:v});
+  a=a.map((v,i)=>{const x=i%W,y=i/W|0,n={};let c=0,b=v,m=0;for(let j=-2;j<3;j++)for(let k=-2;k<3;k++){const X=x+k,Y=y+j;if(X<0||Y<0||X>=W||Y>=H)continue;const q=a[Y*W+X];if(q===v)c++;else{n[q]=(n[q]||0)+1;if(n[q]>m){m=n[q];b=q}}}return c<8?b:v}); // no hairlines between two colours
   const seen=new Uint8Array(N);for(let i=0;i<N;i++)if(!seen[i]){const q=[i],n={};seen[i]=1; // drop specks
     for(let h=0;h<q.length;h++){const p=q[h],c=p%W;for(const [ok,z] of [[c>0,p-1],[c<W-1,p+1],[p>=W,p-W],[p<N-W,p+W]])if(ok){if(a[z]===a[i]){if(!seen[z]){seen[z]=1;q.push(z)}}else n[a[z]]=(n[a[z]]||0)+1}}
-    if(q.length<7&&Object.keys(n).length){const v=+Object.keys(n).sort((p,r)=>n[r]-n[p])[0];for(const p of q)a[p]=v}}
+    if(q.length<10&&Object.keys(n).length){const v=+Object.keys(n).sort((p,r)=>n[r]-n[p])[0];for(const p of q)a[p]=v}}
+  const rare=ids.map(k=>[a.filter(v=>v===k).length,k]).sort((p,q)=>p[0]-q[0])[0];if(rare[0]>=N*.014||ids.length<5)break;ids=ids.filter(k=>k!==rare[1])}
   ids=ids.filter(k=>a.includes(k));
-  // bus colour: the family's average, a bit more vivid, then clearly apart from the others
-  const pal=ids.map(k=>{const M=G.filter((_,i)=>a[i]===k),c=lab(avg(M));return toHex(unlab([c[0],c[1]*1.22,c[2]*1.22]))});
-  return{pal:spread(pal),map:a.map(v=>(ids.indexOf(v)+1).toString(16)).join('')};
+  const aim=NAMED.map(n=>{const c=lab(rgb(n[2]));return[Math.atan2(c[2],c[1]),Math.hypot(c[1],c[2]),c[0]]});
+  for(let p=0;p<PW*PH;p++){const k=a[(p/PW/Z|0)*W+(p%PW/Z|0)],[h,C0]=aim[k],o=p*4,[L,A,Q]=lab([d[o],d[o+1],d[o+2]]);let C=Math.hypot(A,Q),t=Math.atan2(Q,A)-h;t=Math.atan2(Math.sin(t),Math.cos(t));
+    let c,u;if(k>=16&&k!==16){c=Math.min(C,9);u=t}else{const r=.3,z=Math.min(1,L/45,(101-L)/14);u=Math.max(-r,Math.min(r,t));c=Math.max(C*Math.max(.55,Math.cos(t-u)),C0*(k===16?.5:.5)*Math.max(0,z))}
+    const e=.82,x=Math.cos(h+u)*c,y=Math.sin(h+u)*c,v=unlab([L,A+(x-A)*e,Q+(y-Q)*e]);for(let q=0;q<3;q++)d[o+q]=v[q]}
+  return{pal:ids.map(k=>NAMED[k][1]),map:a.map(v=>(ids.indexOf(v)+1).toString(16)).join('')};
 }
-const toHex=c=>'#'+c.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
-function toSand(src,wb){ // canvas -> jpg plus colour families
+function toSand(src,wb,ready){ // canvas -> jpg plus colour families
   const t=document.createElement('canvas');t.width=PW;t.height=PH;const x=t.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,PW,PH);x.drawImage(src,0,0,PW,PH);
-  const d=x.getImageData(0,0,PW,PH);polish(d.data,PW,PH,wb);x.putImageData(d,0,0);
-  return{img:t.toDataURL('image/jpeg',.86),...families(d.data)};
+  const d=x.getImageData(0,0,PW,PH);if(!ready)polish(d.data,PW,PH,wb);const f=families(d.data);x.putImageData(d,0,0);
+  return{img:t.toDataURL('image/jpeg',.86),...f,names:1};
 }
 function upgrade(f){ // own pictures from older versions: colour grid -> jpg
   const a=document.createElement('canvas');a.width=100;a.height=76;const x=a.getContext('2d');[...f.g].forEach((h,i)=>{x.fillStyle=f.pal[parseInt(h,16)-1];x.fillRect(i%100,i/100|0,1,1)});
@@ -135,18 +137,7 @@ let own=[];try{own=JSON.parse(localStorage.getItem('rekas-eigene')||'[]')}catch(
 own=own.filter(f=>{try{if(f.g)upgrade(f);return f.img&&f.map.length===W*H&&PICS.push([f.n,f])}catch(e){return false}});
 const recipe=(i,d)=>PICS[i][1].lv?.[d]||SEED[d]?.[i]||[0,0]; // [seed, extra road slots]
 const key=(i,d)=>(PICS[i][1].id||i)+'-'+d;
-/* buses shine: every colour family gets the bright candy colour that fits best, all clearly different */
-const CANDY=['#ff2442','#ff5a4d','#ff7a1a','#ffa62b','#ffd400','#fff04d','#b4ec1f','#33d64a','#00b85c','#5cf0ae','#0fd9c4','#22c8ff','#8fdcff','#2b86ff','#3a4dff','#a98bff','#8a35ff','#d42cf0','#ff2f9c','#ff7ec4','#ffb8dc','#fffaf0','#dc7518'];
-function vivid(pal){
-  const T=CANDY.map(h=>lab(rgb(h))),n=pal.length,near=pal.map(h=>{const p=lab(rgb(h)),c=Math.hypot(p[1],p[2]),k=c<13?1:Math.max(1,62/c); // compare by hue, not by how pale the sand is
-    return T.map((t,j)=>((t[0]-p[0])*(c<13?.9:.45))**2+(t[1]-p[1]*k)**2+(t[2]-p[2]*k)**2+(j===22&&(p[0]>58||c<13)?4000:0))});
-  const bad=T.map(a=>T.map(b=>{const d=Math.sqrt(d2(a,b));return d<34?(34-d)**2*30:0}));
-  const cost=(a,i,j)=>{let v=near[i][j];for(let k=0;k<n;k++)if(k!==i)v+=a[k]===j?1e6:bad[a[k]][j];return v};
-  const a=near.map(q=>q.indexOf(Math.min(...q)));
-  for(let t=0;t<30;t++){let hit=0;for(let i=0;i<n;i++){let b=a[i],m=cost(a,i,b);for(let j=0;j<T.length;j++){const c=cost(a,i,j);if(c<m-1e-6){m=c;b=j}}if(b!==a[i]){a[i]=b;hit=1}}
-    for(let i=0;i<n;i++)for(let k=i+1;k<n;k++)if(near[i][a[k]]+near[k][a[i]]<near[i][a[i]]+near[k][a[k]]){[a[i],a[k]]=[a[k],a[i]];hit=1}if(!hit)break}
-  return a.map(j=>CANDY[j])}
-const palette=i=>['',...vivid(PICS[i][1].pal)];
+const palette=i=>['',...PICS[i][1].pal];
 const DIFF=[{n:'Leicht',bus:30,slots:6,plus:2,jam:.4,ask:0,t:'30 Busse, entspannt'},{n:'Mittel',bus:46,slots:4,plus:2,jam:1.4,ask:.18,t:'46 Busse, einige mit geheimer Farbe'},{n:'Schwer',bus:62,slots:4,plus:1,jam:2.2,ask:.34,t:'62 Busse, viele mit geheimer Farbe'}];
 let cache={},pix={};
 const picture=i=>cache[i]||(cache[i]=Uint8Array.from(PICS[i][1].map,h=>parseInt(h,16)));
@@ -187,7 +178,7 @@ const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t
 
 /* ---------- level builder ---------- */
 let rev=0; // counts every change of the sand, so the picture is redrawn exactly then
-let SEED=[{0:[0,1],2:[1,0],5:[2,0],8:[0,1],10:[1,0],11:[0,1],12:[1,0],14:[0,1],17:[2,0],18:[1,0],19:[1,0]},{0:[0,2],1:[0,1],2:[1,0],3:[3,1],4:[0,1],5:[2,1],7:[0,1],8:[0,1],9:[0,1],10:[1,1],11:[0,1],12:[0,1],13:[0,1],14:[1,1],15:[4,1],16:[1,1],17:[1,1],18:[0,1],19:[1,1],22:[0,1],23:[1,1]},{0:[3,1],1:[0,1],3:[3,1],4:[0,1],5:[2,0],6:[0,1],8:[1,1],9:[1,0],10:[1,0],11:[0,2],12:[0,1],14:[6,1],15:[4,1],16:[3,1],17:[1,0],18:[0,1],19:[2,1],21:[1,0],22:[1,0],23:[2,0]}]; // [seed, extra slots], default [0,0]; every recipe was played through by the test driver
+let SEED=[{1:[1,0],4:[0,2],5:[0,1],6:[0,1],9:[0,1],11:[1,2],13:[12,1],14:[0,1],15:[2,1],16:[1,1],18:[1,0],19:[0,1],20:[1,0]},{0:[0,1],1:[0,1],2:[0,1],4:[13,1],6:[0,2],7:[1,0],8:[2,1],9:[1,1],10:[0,1],11:[6,3],12:[0,1],13:[1,2],14:[10,1],15:[0,3],16:[0,1],17:[0,1],18:[0,1],19:[1,1],20:[1,0],21:[1,1]},{0:[1,1],1:[0,1],2:[1,0],4:[0,2],6:[1,0],7:[1,1],8:[1,1],11:[2,3],12:[0,1],13:[0,1],14:[0,1],15:[0,2],16:[0,1],19:[1,1],22:[1,0]}]; // [seed, extra slots], default [0,0]; every recipe was played through by the test driver
 const LX=40,LY=422;let GX=15,GY=15,CELL=380/15;
 const grid=d=>{GX=GY=[11,13,15][d];CELL=380/GX}; // fewer buses: bigger ones
 const DIR=[[0,-1],[1,0],[0,1],[-1,0]];
@@ -274,9 +265,9 @@ function fresh(l,d,rec){const b=build(l,d,rec);flip=0;
 /* a running game survives closing the page */
 const pack=o=>({...o,g:String.fromCharCode(...o.g)}),unpack=o=>({...o,g:Uint16Array.from(o.g,c=>c.charCodeAt(0))});
 function keepGame(){try{if(!S||S.done===1||!S.buses.some(b=>b.mode!=='lot'))return;
-  localStorage.setItem('rekas-spiel',JSON.stringify({v:5,k:key(level,diff),S:pack(S),pen,time,hist:hist.slice(-3).map(pack)}))}catch(e){}}
+  localStorage.setItem('rekas-spiel',JSON.stringify({v:7,k:key(level,diff),S:pack(S),pen,time,hist:hist.slice(-3).map(pack)}))}catch(e){}}
 function resume(){
-  try{const d=JSON.parse(localStorage.getItem('rekas-spiel'));if(!d||d.v!==5||d.k!==key(level,diff)||d.S.g.length!==W*H)return false;
+  try{const d=JSON.parse(localStorage.getItem('rekas-spiel'));if(!d||d.v!==7||d.k!==key(level,diff)||d.S.g.length!==W*H)return false;
     COL=palette(level);mixLut();grid(diff);S=unpack(d.S);S.done=0;S.moving=1;pen=d.pen;time=d.time;hist=d.hist.map(unpack);hud();return true}catch(e){return false}
 }
 function start(l){
@@ -339,8 +330,11 @@ function think(){
   hintId=id;pen+=100;toast('Nimm den leuchtenden Bus. Der Tipp kostet 100 Punkte.');beep(880,.15,'sine',.1);
 }
 function recheck(l){ // own pictures made with an older version: buses move differently now
-  const f=PICS[l][1],d=diff;if(!own.includes(f)||f.ok?.[d]===5)return false;
-  const done=v=>{if(v)f.lv[d]=v;(f.ok=f.ok||[])[d]=5;try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){}};
+  const f=PICS[l][1],d=diff;if(!own.includes(f)||f.ok?.[d]===7)return false;
+  const done=v=>{if(v)f.lv[d]=v;(f.ok=f.ok||[])[d]=7;try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){}};
+  if(!f.names){ // sorted by the old colour rules: sort the picture anew
+    show('wait','<h2>Einen Moment</h2><p>Dein Bild bekommt die neuen Busfarben …</p>');
+    const m=new Image();m.onload=()=>{Object.assign(f,toSand(m,0,1),{ok:[]});delete cache[l];delete pix[l];start(l)};m.onerror=()=>{f.names=1;start(l)};m.src=f.img;return true}
   if(solvable(l,d)){done();return false}
   show('wait','<h2>Einen Moment</h2><p>Dein Bild wird an die neue Version angepasst …</p>');
   tune(l,d,0).then(v=>{done(v);start(l)});return true;
@@ -575,6 +569,7 @@ function topBus(b){ // little van seen from above, nose up
   X.strokeStyle='#bfe6f7';X.lineWidth=1.3;X.beginPath();X.moveTo(-5.5,-h/2+9.6);X.quadraticCurveTo(-3,-h/2+7.6,0,-h/2+7.3);X.stroke();
   rr(-w/2+1.6,-h/2+17,1.8,h-26,1,g);rr(w/2-3.4,-h/2+17,1.8,h-26,1,g);rr(-7,h/2-5.4,14,2.6,1.3,g);
   rr(-w/2+4.4,-h/2+14.5,w-8.8,h-22,5,b.ask?'#ffe0f0':c);rr(-w/2+5.4,-h/2+15.3,2.2,h-25,1.1,'#ffffffa6'); // roof with a shine
+  if(b.ask){X.save();X.beginPath();X.roundRect(-w/2+.8,-h/2+.4,w-1.6,h-2.4,9);X.clip();X.strokeStyle='#ff8cc6';X.lineWidth=3.4;X.beginPath();for(let i=-4;i<6;i++){X.moveTo(-14,i*9);X.lineTo(14,i*9-14)}X.stroke();X.restore();rr(-7.5,-h/2+13,15,h-20,6,'#fff')}
   if(b.joker)BOW.forEach((q,i)=>{X.fillStyle=q;X.fillRect(-w/2+4.4,-h/2+15+i*(h-23)/6,w-8.8,(h-23)/6+.4)});else if(b.ask){X.save();X.translate(0,h/2-13.5);X.rotate(-a);X.font='800 15px "Baloo 2",sans-serif';X.textAlign='center';X.textBaseline='middle';X.fillStyle='#e0218a';X.fillText('?',0,1);X.restore()}else sym(b.c,0,h/2-14,.8,-a);
   hat(skin,0,-h/2+(skin===2?4:9),.66,c);
   X.translate(0,b.joker?3:-3);X.scale(.72,.72);X.beginPath();X.moveTo(0,-9);X.lineTo(8,0);X.lineTo(3.2,0);X.lineTo(3.2,9);X.lineTo(-3.2,9);X.lineTo(-3.2,0);X.lineTo(-8,0);X.closePath();
@@ -700,14 +695,14 @@ function maker(file){
     show('make','<h2>Eigenes Bild</h2><p class="note">Ausschnitt mit dem Finger oder der Maus verschieben.</p><canvas id="crop" width="800" height="608"></canvas><label class="line">Zoom <input type="range" id="fZoom" min="1" max="5" step="0.02" value="1"></label><img id="prev" alt="Vorschau"><div id="cols" role="img" aria-label="Busfarben"></div><label class="line"><input type="checkbox" id="fWb"> Farbstich entfernen</label><label class="line">Name <input type="text" id="fName" maxlength="18" value="Mein Bild"></label><p class="note" id="msg" role="status">So sieht es als Sand aus, darunter die Busfarben. Das Foto bleibt auf diesem Gerät.</p><div class="row"><button class="go" id="oOk">Level erstellen</button><button id="oBack">Abbrechen</button></div>');
     const c=$('crop'),x=c.getContext('2d'),base=Math.max(800/im.width,608/im.height);let cx=im.width/2,cy=im.height*.45,z=1,res,timer,drag=null;
     const paint=()=>{const k=base*z,w=400/k,h=304/k;cx=Math.max(w,Math.min(im.width-w,cx));cy=Math.max(h,Math.min(im.height-h,cy));x.fillStyle='#fff';x.fillRect(0,0,800,608);x.drawImage(im,400-cx*k,304-cy*k,im.width*k,im.height*k);clearTimeout(timer);timer=setTimeout(prev,180)};
-    const prev=()=>{if(!$('prev'))return;res=toSand(c,$('fWb').checked);$('prev').src=res.img;$('cols').innerHTML=vivid(res.pal).map(c=>`<b style="background:${c}"></b>`).join('')};
+    const prev=()=>{if(!$('prev'))return;res=toSand(c,$('fWb').checked);$('prev').src=res.img;$('cols').innerHTML=res.pal.map(c=>`<b style="background:${c}"></b>`).join('')};
     c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
     c.onpointermove=e=>{if(!drag)return;const k=base*z*c.clientWidth/800;cx-=(e.clientX-drag[0])/k;cy-=(e.clientY-drag[1])/k;drag=[e.clientX,e.clientY];paint()};
     c.onpointerup=c.onpointercancel=()=>drag=null;
     $('fZoom').oninput=e=>{z=+e.target.value;paint()};$('fWb').onchange=paint;$('oBack').onclick=()=>{URL.revokeObjectURL(url);album()};
     $('oOk').onclick=async()=>{
       clearTimeout(timer);prev();for(const b of $('box').querySelectorAll('button,input'))b.disabled=true;c.onpointerdown=null;
-      const f={n:$('fName').value.trim()||'Mein Bild',id:'e'+Date.now(),...res,lv:[],ok:[5,5,5]},i=PICS.push([f.n,f])-1;
+      const f={n:$('fName').value.trim()||'Mein Bild',id:'e'+Date.now(),...res,lv:[],ok:[7,7,7]},i=PICS.push([f.n,f])-1;
       for(let d=0;d<3;d++){$('msg').textContent=`Level wird gebaut und probegespielt: ${DIFF[d].n} …`;await new Promise(r=>setTimeout(r,30));f.lv[d]=await tune(i,d,0)}
       if(f.lv.some(v=>!v)){PICS.pop();delete cache[i];delete pix[i];for(const b of $('box').querySelectorAll('button,input'))b.disabled=false;$('msg').textContent='Aus diesem Ausschnitt wird kein lösbares Level. Zoom näher heran oder wähle einen ruhigeren Ausschnitt.';return}
       own.push(f);let kept=true;try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){kept=false}
@@ -737,7 +732,7 @@ $('bAlbum').onclick=()=>{pick=diff;album()};$('bNew').onclick=()=>start(level);$
 addEventListener('pagehide',keepGame);document.addEventListener('visibilitychange',()=>{if(document.hidden)keepGame()});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{}); // offline play
 $('bSnd').onclick=()=>{sound=!sound;save();hud()};
-window.sandbus={careless,thoughtful,fresh,picture,FAM,silent,rng,pixels,sendJoker,jokers,DRAWN,get film(){return film},hint,shop,keepGame,setTotal:v=>{total=v;save()},get hintId(){return hintId},spread,lab,rgb,setLv:(i,v)=>PICS[i][1].lv=v,PICS,solvable,tune,toSand,maker,DIFF,setDiff:d=>diff=d,setSeed:v=>SEED=v,exposed,plus,start,tap,tick,build,get S(){return S},inUse,wayOut,occNow}; // for tests
+window.sandbus={careless,thoughtful,fresh,picture,FAM,silent,rng,pixels,sendJoker,jokers,DRAWN,get film(){return film},hint,shop,keepGame,setTotal:v=>{total=v;save()},get hintId(){return hintId},feel,NAMED,families,lab,rgb,setLv:(i,v)=>PICS[i][1].lv=v,PICS,solvable,tune,toSand,maker,DIFF,setDiff:d=>diff=d,setSeed:v=>SEED=v,exposed,plus,start,tap,tick,build,get S(){return S},inUse,wayOut,occNow}; // for tests
 size();if(resume())toast('Dein Spiel geht weiter.');else start(level);if(first)album();requestAnimationFrame(loop);
 }
 </script></body></html>
