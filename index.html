@@ -36,15 +36,15 @@ button:focus-visible{outline:3px solid #1d56c9;outline-offset:2px}
 #box h2{font:400 32px/1.4 Pacifico,"Baloo 2",cursive;margin:0 0 8px}
 #box p{margin:0 0 16px}
 #box .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
-#box>canvas{width:100%;border-radius:12px;margin-bottom:14px}
+#box>canvas,#prev{display:block;width:100%;border-radius:12px;margin-bottom:14px}#cols{display:flex;gap:6px;justify-content:center;margin:0 0 12px}#cols b{width:26px;height:26px;border-radius:9px;border:2px solid #fff;box-shadow:0 1px 3px #5a245055}
 #album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
 #album button{padding:5px;background:#fff;font-size:14px}
-#album canvas{width:100%;border-radius:9px}
+#album img{display:block;width:100%;aspect-ratio:150/114;border-radius:9px}
 #album button{line-height:1.2;padding-bottom:7px}#album span{display:block;color:var(--go);font-size:15px;letter-spacing:2px}
 #diff{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}#diff [aria-pressed=true]{background:var(--go);color:#fff;box-shadow:0 3px 0 #96184b}
-#box i{font-style:normal}#crop{touch-action:none;cursor:grab}#prev{image-rendering:pixelated}
+#box i{font-style:normal}#crop{touch-action:none;cursor:grab}
 .line{display:flex;align-items:center;gap:10px;min-height:44px;text-align:left}.line input[type=range]{flex:1;accent-color:var(--go);height:44px}.line input[type=checkbox]{width:24px;height:24px;accent-color:var(--go)}.line input[type=text]{flex:1;font:inherit;font-size:16px;color:inherit;background:#fff;border:2px solid #e39abb;border-radius:12px;min-height:44px;padding:4px 12px}
-#album i{display:grid;place-items:center;aspect-ratio:100/76;border-radius:9px;background:#ffd3e4;color:var(--go);font-size:44px;font-weight:800}
+#album i{display:grid;place-items:center;aspect-ratio:150/114;border-radius:9px;background:#ffd3e4;color:var(--go);font-size:44px;font-weight:800}
 #box .big{font-size:30px;font-weight:800;color:var(--go);line-height:1.2}#album small{display:block;font-size:13px}
 #box .note{font-size:15px;margin-bottom:14px}
 </style></head><body>
@@ -55,17 +55,18 @@ button:focus-visible{outline:3px solid #1d56c9;outline-offset:2px}
 </div>
 <div id="toast" role="status"></div>
 <div id="ov" role="dialog" aria-modal="true"><div id="box"></div></div>
+<script src="bilder.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i);
-const VERSION='4';
+const VERSION='5';
 /* ---------- colours: index 0 is empty ---------- */
 const BASE=['','#e8395f','#ff9850','#ffd84f','#55b972','#4f7fe3','#7fdcea','#fff1dc','#ff9ac8','#a5593a','#a274e0','#44337a'];
 const C={r:1,o:2,y:3,g:4,b:5,c:6,w:7,p:8,m:9,v:10,k:11};
 const rgb=h=>h?[1,3,5].map(i=>parseInt(h.substr(i,2),16)):[0,0,0],RGB=BASE.map(rgb);
 let COL=BASE; // photos bring their own bus colours
 const tone=(h,f)=>{const a=[1,3,5].map(i=>parseInt(h.substr(i,2),16));return'rgb('+a.map(v=>Math.round(f<0?v*(1+f):v+(255-v)*f))+')'};
-const W=100,H=76;
+const W=150,H=114,Z=3,PW=W*Z,PH=H*Z; // sand grid; every grain carries 3 x 3 real pixels of the picture
 const lab=c=>{const l=c.map(v=>{v/=255;return v>.04045?((v+.055)/1.055)**2.4:v/12.92}),
   f=[(.4124*l[0]+.3576*l[1]+.1805*l[2])/.9505,.2126*l[0]+.7152*l[1]+.0722*l[2],(.0193*l[0]+.1192*l[1]+.9505*l[2])/1.089].map(v=>v>.008856?Math.cbrt(v):7.787*v+16/116);
   return[116*f[1]-16,500*(f[0]-f[1]),200*(f[1]-f[2])]};
@@ -82,123 +83,133 @@ function spread(pal){ // push similar colours apart so buses can be told from ea
   return P.map(q=>'#'+unlab(q).map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''));
 }
 
-/* ---------- pictures: [colour, svg path] in a 100 x 76 field ---------- */
+/* ---------- photo -> sand ---------- */
+const avg=A=>[0,1,2].map(i=>A.reduce((s,q)=>s+q[i],0)/A.length);
+const near=(q,C,ids)=>{let b=ids[0],m=1e9;for(const k of ids){const d=d2(q,C[k]);if(d<m){m=d;b=k}}return b};
+function polish(d,w,h,wb){ // sharpen a little; optionally take out a colour cast
+  const cl=v=>v<0?0:v>255?255:v;
+  if(wb)for(let q=0;q<3;q++){const n=new Uint32Array(256);for(let i=q;i<d.length;i+=4)n[d[i]]++;const at=p=>{let k=0,v=0;while(v<255&&(k+=n[v])<w*h*p)v++;return v},a=at(.03),b=Math.max(at(.93),a+20);for(let i=q;i<d.length;i+=4)d[i]=cl(d[i]*.38+.62*(12+(d[i]-a)/(b-a)*225))}
+  const o=d.slice();for(let y=0;y<h;y++)for(let x=0;x<w;x++)for(let q=0;q<3;q++){const i=(y*w+x)*4+q,m=(o[(y?y-1:0)*w*4+x*4+q]+o[(y<h-1?y+1:y)*w*4+x*4+q]+o[y*w*4+(x?x-1:0)*4+q]+o[y*w*4+(x<w-1?x+1:x)*4+q])/4;d[i]=cl(o[i]+.45*(o[i]-m))}
+}
+function families(d){ // similar shades form one family: every blue goes into the blue bus
+  const N=W*H,G=[],F=c=>[c[0]*.62,c[1],c[2]];
+  for(let i=0;i<N;i++){const s=[0,0,0];for(let a=0;a<Z;a++)for(let b=0;b<Z;b++){const p=(((i/W|0)*Z+a)*PW+i%W*Z+b)*4;for(let q=0;q<3;q++)s[q]+=d[p+q]}G.push(s.map(v=>v/Z/Z))}
+  const L=G.map(c=>F(lab(c))),T=L.filter((_,i)=>i%5===0);let C=[avg(T)];
+  while(C.length<14)C.push(avg(T.map(q=>[Math.min(...C.map(c=>d2(q,c))),q]).sort((a,b)=>b[0]-a[0]).slice(0,30).map(a=>a[1])));
+  let ids=C.map((_,k)=>k),a;
+  for(let n=0;n<16;n++){a=T.map(q=>near(q,C,ids));C=C.map((c,k)=>{const M=T.filter((_,i)=>a[i]===k);return M.length?avg(M):c})}
+  a=L.map(q=>near(q,C,ids));let cnt=C.map((_,k)=>a.filter(v=>v===k).length);ids=ids.filter(k=>cnt[k]);
+  const join=(i,j)=>{C[i]=C[i].map((v,q)=>(v*cnt[i]+C[j][q]*cnt[j])/(cnt[i]+cnt[j]));cnt[i]+=cnt[j];ids=ids.filter(k=>k!==j)};
+  for(;ids.length>3;){let m=[1e9];for(const i of ids)for(const j of ids)if(i<j){const e=Math.sqrt(d2(C[i],C[j]))*(Math.min(cnt[i],cnt[j])<N*.025?.45:1);if(e<m[0])m=[e,i,j]}
+    if(m[0]>=21&&ids.length<=9||m[0]>=11&&ids.length<=6)break;cnt[m[1]]>=cnt[m[2]]?join(m[1],m[2]):join(m[2],m[1])}
+  a=L.map(q=>near(q,C,ids));
+  for(let pass=0;pass<2;pass++)a=a.map((v,i)=>{const x=i%W,y=i/W|0,n={};let b=v,m=0;for(let j=-1;j<2;j++)for(let k=-1;k<2;k++){const X=x+k,Y=y+j;if(X<0||Y<0||X>=W||Y>=H)continue;const c=a[Y*W+X];n[c]=(n[c]||0)+(j||k?1:1.5);if(n[c]>m){m=n[c];b=c}}return m>=5?b:v});
+  const seen=new Uint8Array(N);for(let i=0;i<N;i++)if(!seen[i]){const q=[i],n={};seen[i]=1; // drop specks
+    for(let h=0;h<q.length;h++){const p=q[h],c=p%W;for(const [ok,z] of [[c>0,p-1],[c<W-1,p+1],[p>=W,p-W],[p<N-W,p+W]])if(ok){if(a[z]===a[i]){if(!seen[z]){seen[z]=1;q.push(z)}}else n[a[z]]=(n[a[z]]||0)+1}}
+    if(q.length<7&&Object.keys(n).length){const v=+Object.keys(n).sort((p,r)=>n[r]-n[p])[0];for(const p of q)a[p]=v}}
+  ids=ids.filter(k=>a.includes(k));
+  // bus colour: the family's average, a bit more vivid, then clearly apart from the others
+  const pal=ids.map(k=>{const M=G.filter((_,i)=>a[i]===k),c=lab(avg(M));return toHex(unlab([c[0],c[1]*1.22,c[2]*1.22]))});
+  return{pal:spread(pal),map:a.map(v=>(ids.indexOf(v)+1).toString(16)).join('')};
+}
+const toHex=c=>'#'+c.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+function toSand(src,wb){ // canvas -> jpg plus colour families
+  const t=document.createElement('canvas');t.width=PW;t.height=PH;const x=t.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,PW,PH);x.drawImage(src,0,0,PW,PH);
+  const d=x.getImageData(0,0,PW,PH);polish(d.data,PW,PH,wb);x.putImageData(d,0,0);
+  return{img:t.toDataURL('image/jpeg',.86),...families(d.data)};
+}
+function upgrade(f){ // own pictures from older versions: colour grid -> jpg
+  const a=document.createElement('canvas');a.width=100;a.height=76;const x=a.getContext('2d');[...f.g].forEach((h,i)=>{x.fillStyle=f.pal[parseInt(h,16)-1];x.fillRect(i%100,i/100|0,1,1)});
+  Object.assign(f,toSand(a));delete f.g;f.ok=[];
+}
+
 const circ=(x,y,r,s=r)=>`M${x-r} ${y}a${r} ${s} 0 1 0 ${2*r} 0a${r} ${s} 0 1 0 ${-2*r} 0z`;
-const rect=(x,y,w,h)=>`M${x} ${y}h${w}v${h}h${-w}z`;
-const dots=(a,r)=>a.map(q=>circ(q[0],q[1],q[2]||r)).join('');
 const petals=(x,y,r,n=5)=>Array.from({length:n},(_,i)=>{const a=i/n*6.283-1.57;return circ(x+Math.cos(a)*r,y+Math.sin(a)*r,r*.72)}).join('');
 const heart=(x,y,s)=>`M${x} ${y+s}C${x-s*1.7} ${y-s*.1} ${x-s*.9} ${y-s*1.25} ${x} ${y-s*.45}C${x+s*.9} ${y-s*1.25} ${x+s*1.7} ${y-s*.1} ${x} ${y+s}z`;
-const wreath=[[8,9,'r'],[25,8,'w'],[42,9,'v'],[59,8,'y'],[76,9,'p'],[92,10,'r'],[93,29,'v'],[92,48,'y'],[91,67,'p'],[74,68,'r'],[57,68,'w'],[40,68,'v'],[24,68,'y'],[8,67,'p'],[8,48,'r'],[7,28,'y']];
-const star=(x,y,a,b,n=5)=>'M'+Array.from({length:n*2},(_,i)=>{const w=i*Math.PI/n-1.571,q=i%2?b:a;return(x+Math.cos(w)*q).toFixed(2)+' '+(y+Math.sin(w)*q).toFixed(2)}).join('L')+'z';
-/* a third entry is a stroke width instead of a fill */
-const PICS=[
-['Reka',[['g',rect(0,0,100,76)],...wreath.map(f=>[f[2],petals(f[0],f[1],5.2)]),['o',dots(wreath.filter(f=>f[2]!=='y'),2.9)],['r',dots(wreath.filter(f=>f[2]==='y'),2.9)],['p',circ(50,38,38,22)],['w',circ(50,38,35,19)],['r','M18.5 48V28H25Q32 28 32 34T25 40H18.5M26 40L33 48M38 42H49Q49 35 43.5 35T38 42T44 48.5Q47 48.5 49 46.5M55 27V48M65 35L55.5 42.5M58.5 41L66 48M81 35V48M81 41.5A5.5 6.5 0 1 1 70 41.5A5.5 6.5 0 1 1 81 41.5',4.6]]],
-['Herz',[['p',rect(0,0,100,76)],['w',dots([[10,12],[24,28],[8,40],[90,12],[78,26],[93,42],[14,64],[86,64],[50,8]],2.6)],['r',heart(50,38,33)],['p',heart(37,25,5)],['v',petals(28,62,6)+petals(72,62,6)],['y',petals(50,66,6)+circ(28,62,3.4)+circ(72,62,3.4)],['o',circ(50,66,3.4)],['g','M0 76V68Q10 60 18 76zM100 76V68Q90 60 82 76z']]],
-['Einhorn',[['c',rect(0,0,100,76)],['w',circ(14,14,11,5)+circ(24,18,10,5)],['p','M100 76V24Q84 8 62 14L54 30L66 76z'],['v','M100 50Q92 24 70 14L62 20Q82 34 82 76H100z'],['y','M76 76Q80 44 62 22L56 28Q70 44 66 76z'],['w','M50 22Q62 20 66 36Q70 56 72 76H40Q44 62 42 56Q34 62 22 62Q14 60 16 51Q30 42 36 30Q40 23 50 22z'],['p',circ(20,55,4.5)+circ(47,48,4.5,3)+'M54 26L60 8L66 28z'],['o','M42 25L34 2L51 21z'],['y','M39.5 17L45.5 14.5L48 18L41 21.5zM36.8 9L40.3 7.8L43 11.5L38.3 13.5z'],['k',circ(45,37,2.8,4)],['r',heart(10,36,5)+heart(24,34,3.5)]]],
-['Schmetterling',[['w',rect(0,0,100,76)],['g','M0 76V54Q14 58 20 76zM100 76V54Q86 58 80 76zM30 76Q50 62 70 76z'],['v','M48 36Q34 2 12 8Q2 18 14 38Q26 46 48 40zM52 36Q66 2 88 8Q98 18 86 38Q74 46 52 40z'],['p','M48 40Q24 42 22 56Q26 72 38 66Q48 56 48 40zM52 40Q76 42 78 56Q74 72 62 66Q52 56 52 40z'],['y',circ(24,21,7)+circ(76,21,7)+circ(34,56,5)+circ(66,56,5)],['r',circ(24,21,3)+circ(76,21,3)],['c',circ(36,32,3.5)+circ(64,32,3.5)],['k',circ(50,41,3,19)+'M49 24L38 8L41 7L51 23zM51 24L62 8L59 7L49 23z']]],
-['Cupcake',[['c',rect(0,0,100,76)],['w',dots([[10,12],[22,34],[8,54],[90,14],[80,36],[93,56]],3)],['v','M30 48H70L64 74H36z'],['w','M37 48H42L43.5 74H40zM47.5 48H52.5V74H47.5zM58 48H63L60 74H56.5z'],['p',circ(50,44,27,9)+circ(50,33,20,8.5)+circ(50,23,12,8)],['y',dots([[32,43],[48,46],[62,33],[52,24]],1.9)],['b',dots([[40,39],[58,42],[41,30]],1.9)],['r',circ(50,11,6.5)],['g','M50 6Q54 0 62 2Q58 8 50 6z']]],
-['Flamingo',[['c',rect(0,0,100,76)],['y',circ(20,20,13)],['b','M0 58Q12 54 25 58T50 58T75 58T100 58V76H0z'],['g','M84 60Q80 40 88 24Q90 42 90 60zM92 60Q91 44 99 34V60zM78 60Q74 48 78 38Q83 48 83 60z'],['r','M50 48V68H43M58 48L62 56L58 68H51',2.6],['p','M44 42Q30 34 40 24Q48 14 38 11Q33 10 31 15',6.5],['p','M36 42Q44 28 62 30Q76 32 84 44Q66 56 50 53Q38 50 36 42z'],['r','M52 40Q64 34 80 44Q64 50 52 40z'],['w','M28 12L36 16L30 22z'],['k','M27 17L32 19L27 27Q23 22 27 17z'+circ(37,11.5,1.5)]]],
-['Regenbogen',[['b',rect(0,0,100,76)],['r','M12 60A38 42 0 0 1 88 60',7],['o','M19 60A31 35 0 0 1 81 60',7],['y','M26 60A24 28 0 0 1 74 60',7],['g','M33 60A17 21 0 0 1 67 60',7],['v','M39.5 60A10.5 14.5 0 0 1 60.5 60',6.5],['w',circ(16,61,15,9)+circ(28,65,12,8)+circ(6,66,12,8)+circ(84,61,15,9)+circ(72,65,12,8)+circ(94,66,12,8)],['p',heart(14,62,5)+heart(86,62,5)+heart(50,66,7)],['y',dots([[10,14],[90,14],[24,8],[76,8]],2.4)]]],
-['Schloss',[['p',rect(0,0,100,76)],['y',circ(84,14,8)],['w',circ(14,18,11,5)+circ(24,22,9,4)],['g','M0 64Q26 54 50 62T100 60V76H0z'],['w',rect(28,38,44,30)+rect(18,30,14,38)+rect(68,30,14,38)+rect(42,24,16,30)],['v','M15 31L25 11L35 31zM65 31L75 11L85 31zM39 25L50 3L61 25z'],['r','M25 11V4L33 7L25 10zM75 11V4L83 7L75 10z'+heart(50,33,4)],['m','M43 68V56Q50 46 57 56V68z'],['b',rect(22,38,6,8)+rect(72,38,6,8)+rect(34,46,5,7)+rect(61,46,5,7)],['y','M43 68H57L64 76H36z']]],
-['Tulpen',[['y',rect(0,0,100,76)],['w',rect(0,60,100,16)],['g','M50 50V22M44 50Q38 36 27 28M56 50Q62 36 73 28M47 50Q42 36 38 18M53 50Q58 36 62 18',2.6],['g','M46 50Q26 50 18 38Q36 36 46 50zM54 50Q74 50 82 38Q64 36 54 50z'],['r','M42 8L46 12L50 6L54 12L58 8V20Q50 28 42 20zM18 18L22 21L26 16L30 21L34 18V28Q26 36 18 28z'],['p','M66 18L70 21L74 16L78 21L82 18V28Q74 36 66 28zM30 6L33.5 9L37 4L40.5 9L43 7V16Q36 23 30 16z'],['v','M57 7L60 9L63 4L66.5 9L70 6V16Q64 23 57 16z'],['c','M36 46H64Q60 54 65 62Q66 72 58 73H42Q34 72 35 62Q40 54 36 46z'],['b','M35 60H65.4L65.8 65H34.6z']]],
-['Kätzchen',[['v',rect(0,0,100,76)],['y',dots([[12,12],[88,14],[10,60],[91,56]],4)],['o','M20 44L22 6L42 20H58L78 6L80 44Q78 72 50 73Q22 72 20 44z'],['p','M27 26L27 15L37 22z'+circ(27,50,5,3.5)+circ(73,50,5,3.5)],['m',rect(48,19,4,10)+rect(40,21,3,8)+rect(57,21,3,8)],['w',circ(43,56,10,8)+circ(57,56,10,8)],['g',circ(37,39,6.5)+circ(63,39,6.5)],['k',circ(37,39,2.6,5)+circ(63,39,2.6,5)],['r','M45 50H55L50 56zM72 17L60 9V25zM72 17L84 9V25z'],['p',circ(72,17,3.6)]]],
-['Eiswaffel',[['p',rect(0,0,100,76)],['y',dots([[12,12],[88,16],[14,56],[86,60]],6)],['o','M30 40H70L50 75z'],['m','M38 41L56 62M52 41L62 52M62 41L44 62M48 41L38 52',2.4],['c',circ(37,32,14)],['w',circ(63,32,14)],['v',circ(50,20,13.5)],['y',rect(43,12,3,5)+rect(54,16,3,5)+rect(48,22,3,5)],['r',circ(50,6,5)]]],
-['Heißluftballon',[['c',rect(0,0,100,76)],['w',circ(16,20,12,6)+circ(26,24,11,5)+circ(84,38,12,6)+circ(76,42,10,4)],['g','M0 66Q22 50 48 65T100 60V76H0z'],['y','M50 3Q24 4 24 28Q26 42 43 54H57Q74 42 76 28Q76 4 50 3z'],['p','M50 3Q34 8 34 28Q36 42 46 54H43Q26 42 24 28Q24 4 50 3zM50 3Q66 8 66 28Q64 42 54 54H57Q74 42 76 28Q76 4 50 3z'],['v','M50 3Q43 12 44 28Q44 42 48.5 54H51.5Q56 42 56 28Q57 12 50 3z'],['r',heart(50,27,9)],['m',rect(43,58,14,11)+rect(43,53,1.8,6)+rect(55.2,53,1.8,6)]]],
-['Palmeninsel',[['p',rect(0,0,100,76)],['o',rect(0,24,100,30)],['y',circ(70,38,16)],['b',rect(0,46,100,30)],['y',rect(58,51,24,2.5)+rect(62,57,17,2.5)],['w','M4 70Q30 48 62 70z'],['m','M29 60Q32 38 40 22L45 24Q37 40 36 61z'],['g','M42 24Q28 8 12 22Q26 18 42 24zM42 24Q24 20 16 38Q28 26 42 24zM42 24Q46 4 66 12Q50 14 42 24zM42 24Q62 18 68 36Q56 26 42 24zM42 24Q54 28 54 44Q46 34 42 24z'],['r',circ(38,27,2.8)+circ(45,28,2.8)]]],
-['Clownfisch',[['b',rect(0,0,100,76)],['y','M0 66Q25 58 50 66T100 64V76H0z'],['g','M8 70Q2 56 9 46T8 26Q17 38 13 49T15 70zM88 70Q82 58 89 50T87 34Q97 44 93 54T96 70z'],['c',circ(80,10,4)+circ(87,20,3)+circ(76,22,2.5)],['o','M20 38Q38 12 62 20Q80 26 84 38Q78 52 60 57Q36 62 20 38zM28 38L8 22Q12 38 8 54zM40 22Q50 8 64 20zM44 56Q50 68 60 56z'],['w','M60 19.5Q54 38 59 57.5L68 54Q63 38 69 23zM36 23Q31 38 37 54L44 57.5Q39 38 44 18.5z'],['p',heart(22,12,6)],['k',circ(76,34,3.2)]]],
-['Segelboot',[['c',rect(0,0,100,76)],['o',circ(83,14,9)],['w',circ(16,15,9,5)+circ(25,17,9,5)],['b','M0 54Q12 48 25 54T50 54T75 54T100 54V76H0z'],['p','M52 6Q26 24 20 47H52z'],['w','M57 12Q76 28 80 47H57z'],['r','M12 51H88Q82 67 72 68H28Q17 66 12 51z'+heart(39,33,7)],['m',rect(52,3,4,48)],['y',circ(36,59,3)+circ(50,59,3)+circ(64,59,3)]]],
-['Weihnachtsbaum',[['k',rect(0,0,100,76)],['w',dots([[8,10],[20,26],[10,42],[30,8],[72,10],[90,16],[82,34],[94,46],[64,22]],2.2)],['w','M0 62Q50 54 100 64V76H0z'],['m',rect(45.5,60,9,9)],['g','M50 9L65 28H59L73 45H65L80 63H20L35 45H27L41 28H35z'],['y',star(50,9,7.5,3.4)],['r',dots([[47,24],[40,40],[60,41],[34,57],[53,56]],2.7)],['y',dots([[54,31],[50,45],[43,56],[66,58]],2.5)],['p',dots([[45,33],[57,50],[30,60]],2.3)],['r',rect(7,57,17,14)],['y',rect(14,57,3,14)+rect(7,62,17,3)],['v',rect(77,58,16,13)],['p',rect(83.5,58,3,13)+rect(77,62.5,16,3)]]],
-['Schneemann',[['b',rect(0,0,100,76)],['w',dots([[8,12],[22,24],[10,38],[74,10],[90,22],[80,38],[94,50],[34,10]],2.3)],['g','M84 34L94 52H90L99 66H69L78 52H74z'],['w','M0 62Q50 54 100 64V76H0z'],['c',circ(47,58,19.5,16.5)+circ(47,33,14.5)],['w',circ(45,57,17.5,15.5)+circ(45.5,32,13)],['k',rect(33,17.5,28,4)+rect(38,4,18,15)+dots([[40.5,29],[51,29]],1.9)+dots([[45,53],[45,61]],2)],['r',rect(38,13.5,18,4)+'M32 41Q46 48 60 41L61 46.5Q46 53 31 46.5zM52 46H58.5L61 61H54z'],['o','M45 33L61 36.5L45 37.5z'],['m','M28 51L12 40M64 51L79 41',2.4]]],
-['Osterei',[['c',rect(0,0,100,76)],['y',circ(86,13,8)],['g','M0 56Q25 48 50 55T100 53V76H0z'],['p','M50 6C66 6 77 30 77 46C77 62 66 71 50 71S23 62 23 46C23 30 34 6 50 6z'],['y','M25 33L33 26L41 33L50 26L59 33L67 26L75 33V39L67 32L59 39L50 32L41 39L33 32L25 39z'],['v','M23.5 48H76.5Q76 54 74.5 57H25.5Q24 54 23.5 48z'],['w',dots([[33,52.5],[44.5,52.5],[56,52.5],[67,52.5]],2.4)+dots([[43,18],[57,18],[50,13]],2.3)+dots([[38,64],[50,65],[62,64]],2.3)],['b',circ(12,63,8,9.5)],['w',rect(4.5,61,15,3)],['o',circ(88,63,8,9.5)],['r',dots([[84,60],[91,60],[87.5,67]],2)]]],
-['Paris bei Nacht',[['k',rect(0,0,100,76)],['y',circ(80,15,9)],['k',circ(76,12.5,8)],['w',dots([[10,10],[24,20],[8,32],[34,8],[66,30],[92,34],[88,4]],1.8)],['v','M0 50H10V44H20V52H30V47H38V70H0zM62 70V46H72V51H80V43H90V49H100V70z'],['y',[[3,54],[13,48],[13,56],[23,57],[33,52],[65,51],[74,56],[83,48],[83,57],[93,54]].map(a=>rect(a[0],a[1],3.4,4)).join('')],['b','M0 66H100V76H0z'],['o','M48.4 5H51.6L53.5 27L57 44Q60 58 70 69H60.5Q57 57 50 57T39.5 69H30Q40 58 43 44L46.5 27z'],['y',rect(43.5,26,13,3)+rect(38.5,42.5,23,3.6)+rect(47,14,6,2.6)],['r',heart(20,31,7)],['c',rect(8,69,18,2.4)+rect(38,71.5,24,2.4)+rect(72,69,20,2.4)]]],
-['Kirschblüten',[['c',rect(0,0,100,76)],['r',circ(24,20,11)],['v','M10 58L38 24Q46 18 54 24L84 58z'],['w','M38 24Q46 18 54 24L62 33L56 31L51 37L46 31L41 37L36 31L30 33.6z'],['b',rect(0,56,100,20)],['w',rect(14,62,22,2.4)+rect(44,67,26,2.4)+rect(6,71,16,2.4)],['m','M100 4Q80 8 70 18Q64 24 56 12M84 10Q82 26 92 36M100 44Q90 42 84 50',3],['p',petals(56,11,4.6)+petals(70,18,5)+petals(84,9,4.8)+petals(92,37,5.2)+petals(84,24,4.4)+petals(84,51,4.8)+petals(97,20,4.6)],['r',dots([[56,11],[70,18],[84,9],[92,37],[84,24],[84,51],[97,20]],2)],['p',dots([[62,44],[48,60],[74,64],[30,48]],2.3)]]],
-['Häschen',[['c',rect(0,0,100,76)],['w',circ(14,14,11,5)+circ(24,18,9,4)],['g','M0 58Q50 48 100 58V76H0z'],['w','M41 34Q28 4 38 3Q48 4 47 32zM55 32Q55 4 65 3Q74 5 61 34z'+circ(50,44,20,16.5)+circ(50,68,17,12)],['p','M42 30Q34 9 39 8.5Q44 9 45 30zM57 30Q59 9 63.5 8.5Q68 10 60 30z'+circ(37,49,4,2.8)+circ(63,49,4,2.8)+'M47 46.5H53L50 50z'],['k',circ(42.5,41,2.4,3.3)+circ(57.5,41,2.4,3.3)],['v','M50 60L39 54V66zM50 60L61 54V66z'],['y',circ(50,60,3)],['o','M78 50L90 53L80 73z'],['g','M80 51L75 41L82 45L86 38L88 46L95 44L89 53z'],['r',petals(12,64,4.6)],['y',circ(12,64,2.8)]]],
-['Panda',[['p',rect(0,0,100,76)],['g',rect(6,0,6,76)+rect(88,0,6,76)+'M12 22Q22 12 28 20Q20 28 12 24zM88 40Q78 30 72 36Q80 46 88 43zM88 14Q80 5 75 9Q80 18 88 17zM12 56Q20 50 24 55Q19 62 12 59z'],['w',rect(5,18,8,2.2)+rect(5,48,8,2.2)+rect(87,28,8,2.2)+rect(87,58,8,2.2)],['k',circ(30,17,9.5)+circ(70,17,9.5)+'M22 76Q24 58 50 58T78 76z'],['w',circ(50,37,29,25.5)],['k',circ(37.5,35,7,8.5)+circ(62.5,35,7,8.5)+circ(50,45,4.4,3)],['w',circ(39,33.5,2.6)+circ(61,33.5,2.6)],['r',heart(50,69,7.5)+circ(29,48,4,2.8)+circ(71,48,4,2.8)]]],
-['Schildkröte',[['b',rect(0,0,100,76)],['c',dots([[16,12],[22,22],[12,30],[88,10],[80,18],[94,26]],3)],['y','M0 66Q30 60 55 67T100 64V76H0z'],['r','M6 68V48M6 58L14 50M6 62L0 54',3.6],['p','M94 68V46M94 58L86 50M94 54L100 47',3.6],['o',circ(82,38,9.5,8.5)+'M66 48Q80 58 74 66Q62 62 56 50zM32 50Q18 58 22 66Q36 62 42 52zM22 42Q12 42 9 47Q18 50 26 47z'],['g','M20 46Q22 16 48 15T76 46Q48 54 20 46z'],['y','M42 22H54L59 31L54 40H42L37 31z'],['v','M27 32L34 26L37 34L33 42L25 41zM69 32L62 26L59 34L63 42L71 41z'],['k',circ(85,36,2.1)],['r',circ(79,42,2.8,1.9)+heart(48,31,5)]]],
-['Erdbeertorte',[['v',rect(0,0,100,76)],['w',dots([[10,12],[90,12],[8,40],[92,40],[24,24],[76,24]],2.4)],['c',circ(50,69,43,5.5)],['y',rect(16,34,68,33)],['r',rect(16,48,68,4.4)],['p','M14 30H86V39Q82 47 77 39Q72 49 66 39Q60 46 55 39Q50 50 44 39Q39 46 34 39Q28 48 23 39Q18 46 14 39z'],['w',circ(26,29,7.5,5)+circ(50,29,7.5,5)+circ(74,29,7.5,5)+rect(16,58,68,4)],['r','M19 20Q26 13 33 20Q32 27 26 31Q20 27 19 20zM43 20Q50 13 57 20Q56 27 50 31Q44 27 43 20zM67 20Q74 13 81 20Q80 27 74 31Q68 27 67 20z'],['g','M20 19L23 13L26 16L29 13L32 19L26 20zM44 19L47 13L50 16L53 13L56 19L50 20zM68 19L71 13L74 16L77 13L80 19L74 20z'],['o',rect(37,14,3.4,17)+rect(60,14,3.4,17)],['y',circ(38.7,9.5,2.6,4)+circ(61.7,9.5,2.6,4)]]]
-];
+/* ---------- pictures: jpg for the eye, map = colour family of every grain, pal = bus colours ---------- */
+const PICS=window.BILDER.map(f=>[f.n,f]);
 const FOTOS=window.FOTOS||[]; // optional fotos.js
 const DRAWN=PICS.length;
-FOTOS.forEach((f,i)=>f.id='f'+i);for(const f of FOTOS){f.pal=spread(f.pal);PICS.push([f.n,f])}
+FOTOS.forEach((f,i)=>{f.id='f'+i;PICS.push([f.n,f])});
 let own=[];try{own=JSON.parse(localStorage.getItem('rekas-eigene')||'[]')}catch(e){}
-for(const f of own)PICS.push([f.n,f]);
+own=own.filter(f=>{try{if(f.g)upgrade(f);return f.img&&f.map.length===W*H&&PICS.push([f.n,f])}catch(e){return false}});
 const recipe=(i,d)=>PICS[i][1].lv?.[d]||SEED[d]?.[i]||[0,0]; // [seed, extra road slots]
 const key=(i,d)=>(PICS[i][1].id||i)+'-'+d;
-const palette=i=>PICS[i][1].pal?['',...PICS[i][1].pal]:BASE;
-const DIFF=[{n:'Leicht',bus:14,slots:5,plus:3,jam:.1,t:'Wenige Busse, fast freie Fahrt'},{n:'Mittel',bus:21,slots:5,plus:2,jam:.9,t:'Mehr Busse, die sich zuparken'},{n:'Schwer',bus:29,slots:4,plus:1,jam:1.8,t:'Voller Parkplatz, weniger Straßenplätze'}];
-/* paint at 4x, take the majority colour per grain, fold tiny colours into neighbours */
-let cache={};
-function picture(i){
-  if(cache[i])return cache[i];
-  if(PICS[i][1].g)return cache[i]=Uint8Array.from(PICS[i][1].g,h=>parseInt(h,16));
-  const S=4,cv=document.createElement('canvas');cv.width=W*S;cv.height=H*S;
-  const x=cv.getContext('2d',{willReadFrequently:true});x.scale(S,S);
-  x.lineCap=x.lineJoin='round';
-  for(const [k,d,w] of PICS[i][1]){const q=new Path2D(d);if(w===undefined){x.fillStyle=BASE[C[k]];x.fill(q)}else if(w){x.strokeStyle=BASE[C[k]];x.lineWidth=w;x.stroke(q)}}
-  const px=x.getImageData(0,0,W*S,H*S).data,g=new Uint8Array(W*H),used=[...new Set(PICS[i][1].map(a=>C[a[0]]))];
-  for(let y=0;y<H;y++)for(let c=0;c<W;c++){
-    const n=new Uint8Array(12);
-    for(let a=0;a<S;a++)for(let b=0;b<S;b++){
-      const p=((y*S+a)*W*S+c*S+b)*4;let best=0,bd=1e9;
-      for(const u of used){const q=RGB[u],d=(q[0]-px[p])**2+(q[1]-px[p+1])**2+(q[2]-px[p+2])**2;if(d<bd){bd=d;best=u}}
-      n[best]++}
-    g[y*W+c]=n.indexOf(Math.max(...n));
-  }
-  const cnt=new Array(12).fill(0);g.forEach(v=>cnt[v]++);
-  for(let k=0;k<g.length;k++)if(cnt[g[k]]<40)g[k]=k%W?g[k-1]:used[0];
-  return cache[i]=g;
+const palette=i=>['',...PICS[i][1].pal];
+const DIFF=[{n:'Leicht',bus:30,slots:6,plus:2,jam:.4,ask:0,t:'30 Busse, entspannt'},{n:'Mittel',bus:46,slots:4,plus:2,jam:1.4,ask:.18,t:'46 Busse, einige mit geheimer Farbe'},{n:'Schwer',bus:62,slots:4,plus:1,jam:2.2,ask:.34,t:'62 Busse, viele mit geheimer Farbe'}];
+let cache={},pix={};
+const picture=i=>cache[i]||(cache[i]=Uint8Array.from(PICS[i][1].map,h=>parseInt(h,16)));
+/* decode the jpg once; tiny brightness steps from grain to grain keep it looking like sand */
+function pixels(i){return pix[i]||(pix[i]=new Promise(ok=>{const m=new Image();m.onload=()=>{
+  const c=document.createElement('canvas');c.width=PW;c.height=PH;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(m,0,0,PW,PH);const d=x.getImageData(0,0,PW,PH);
+  for(let p=0;p<PW*PH;p++){const g=(p/PW/Z|0)*W+(p%PW/Z|0),f=1+(((g*7919^g>>4)%7)-3)*.011;for(let q=0;q<3;q++)d.data[p*4+q]*=f}
+  ok(new Uint32Array(d.data.buffer))};m.onerror=()=>ok(null);m.src=PICS[i][1].img}))}
+function blit(g,P,u){ // every grain shows its own piece of the picture
+  u.fill(0);
+  for(let i=0;i<g.length;i++){const v=g[i];if(!v)continue;const o=v-1,a=(o/W|0)*Z*PW+o%W*Z,b=(i/W|0)*Z*PW+i%W*Z;
+    if(P)for(let k=0;k<Z*PW;k+=PW){u[b+k]=P[a+k];u[b+k+1]=P[a+k+1];u[b+k+2]=P[a+k+2]}
+    else{const c=FLAT[FAM[v]];for(let k=0;k<Z*PW;k+=PW)u[b+k]=u[b+k+1]=u[b+k+2]=c}}
 }
-function paintGrid(cv,i){const g=picture(i),pal=palette(i);cv.width=W*2;cv.height=H*2;const x=cv.getContext('2d');for(let i=0;i<g.length;i++){x.fillStyle=tone(pal[g[i]],((i*7919)%5-2)*.045);x.fillRect(i%W*2,(i/W|0)*2,2,2)}}
+const FAM=new Uint8Array(W*H+1),FLAT=new Uint32Array(16);let PIX=null; // colour family per grain, pixels of the running picture
+function mixLut(){const l=level;FAM.set(picture(l),1);COL.forEach((c,i)=>{const q=rgb(c);FLAT[i]=0xff000000|q[2]<<16|q[1]<<8|q[0]});PIX=null;pixels(l).then(p=>{if(l===level){PIX=p;shown=null}})}
+const cssOf=v=>{const o=v-1,q=PIX?PIX[((o/W|0)*Z+1)*PW+o%W*Z+1]:FLAT[FAM[v]];return`rgb(${q&255},${q>>8&255},${q>>16&255})`};
+function thumb(im,i){im.src=PICS[i][1].img}
 
 /* ---------- sand ---------- */
 let flip=0;
-function fall(g){ // grain = colour<<3 | shade
+function fall(g){ // grain = its place in the picture + 1
   let moved=0;flip^=1;
   for(let y=H-2;y>=0;y--)for(let k=0;k<W;k++){
     const x=flip?k:W-1-k,i=y*W+x,v=g[i];
     if(!v)continue;
     if(!g[i+W]){g[i+W]=v;g[i]=0;moved++;continue}
-    if(y>H-5)continue;
+    if(y>H-4)continue;
     for(const d of flip?[1,-1]:[-1,1]){const n=x+d;if(n<0||n>=W)continue;
-      if(!g[i+d]&&!g[i+d+W]&&!g[i+d+2*W]&&!g[i+d+3*W]){g[i+d+W]=v;g[i]=0;moved++;break}}
+      if(!g[i+d]&&!g[i+d+W]&&!g[i+d+2*W]){g[i+d+W]=v;g[i]=0;moved++;break}}
   }
   return moved;
 }
-let REACH=1; // how many rows deep a bus can suck: 1 for drawn pictures, more for finely mixed photos
-function exposed(g){const n=new Array(12).fill(0);for(let x=0;x<W;x++){let m=0;for(let r=1;r<=REACH;r++){const c=g[(H-r)*W+x]>>3;if(c&&!(m>>c&1)){m|=1<<c;n[c]++}}}return n}
-const reachable=(g,x,ok)=>{for(let r=1;r<=REACH;r++){const i=(H-r)*W+x,c=g[i]>>3;if(c&&ok(c))return i}return -1};
+const REACH=6; // how many rows deep a bus can suck
+function exposed(g){const n=new Array(12).fill(0);for(let x=0;x<W;x++){let m=0;for(let r=1;r<=REACH;r++){const c=FAM[g[(H-r)*W+x]];if(c&&!(m>>c&1)){m|=1<<c;n[c]++}}}return n}
+const reachable=(g,x,ok)=>{for(let r=1;r<=REACH;r++){const i=(H-r)*W+x,c=FAM[g[i]];if(c&&ok(c))return i}return -1};
 const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
 /* ---------- level builder ---------- */
-let SEED=[{},{4:[2,0],8:[1,0],13:[1,0],23:[1,0]},{0:[3,1],1:[2,0],2:[2,0],8:[6,0],9:[2,1],10:[3,0],12:[1,0],14:[1,0],15:[1,0],19:[1,0],21:[1,0],23:[1,1]}]; // default [0,0]; every recipe was played through by the test driver
-const GX=10,GY=10,CELL=38,LX=40,LY=422;
+let rev=0; // counts every change of the sand, so the picture is redrawn exactly then
+let SEED=[{0:[0,1],2:[1,0],5:[2,0],8:[0,1],10:[1,0],11:[0,1],12:[1,0],14:[0,1],18:[1,0],19:[1,0]},{0:[0,2],1:[0,1],2:[1,0],3:[2,1],4:[0,1],5:[2,1],7:[0,1],8:[0,1],10:[0,1],11:[1,1],12:[3,1],13:[0,1],14:[1,1],15:[9,1],16:[1,1],17:[1,1],18:[0,1],19:[0,1],22:[0,1],23:[0,1]},{0:[3,1],3:[3,1],4:[0,1],5:[2,0],6:[0,1],8:[1,1],9:[1,0],10:[1,0],11:[0,2],12:[0,1],14:[2,1],15:[4,1],16:[1,1],18:[0,1],19:[2,1],21:[1,0],22:[1,0],23:[2,0]}]; // default [0,0]; every recipe was played through by the test driver
+const LX=40,LY=422;let GX=15,GY=15,CELL=380/15;
+const grid=d=>{GX=GY=[11,13,15][d];CELL=380/GX}; // fewer buses: bigger ones
 const DIR=[[0,-1],[1,0],[0,1],[-1,0]];
 function build(level,diff,[seed,extra]=recipe(level,diff)){
-  flip=0;REACH=PICS[level][1].pal?5:1;const D=DIFF[diff];
-  const pic=picture(level),slots=D.slots+extra,R=rng((PICS[level][1].id?7:level)*977+diff*131+seed*7919+5),g=new Uint8Array(W*H);
-  pic.forEach((v,i)=>g[i]=v<<3|(R()*5|0));
+  grid(diff);flip=0;const D=DIFF[diff];
+  const pic=picture(level),slots=D.slots+extra,R=rng((PICS[level][1].id?7:level)*977+diff*131+seed*7919+5),g=Uint16Array.from({length:W*H},(_,i)=>i+1);
   const cnt=new Array(12).fill(0);pic.forEach(v=>cnt[v]++);
   const aim=D.bus,pool={};
   for(let c=1;c<12;c++)if(cnt[c]){
-    const n=Math.max(1,Math.round(cnt[c]/(W*H)*aim)),len=Array.from({length:n},()=>cnt[c]<200||R()<.5?2:3),sum=len.reduce((a,b)=>a+b);
+    const n=Math.max(1,Math.round(cnt[c]/(W*H)*aim)),len=Array.from({length:n},()=>.8+R()*.4),sum=len.reduce((a,b)=>a+b);
     let rest=cnt[c];
-    pool[c]=len.map((l,i)=>{const cap=i===n-1?rest:Math.floor(cnt[c]*l/sum);rest-=cap;return{c,len:l,cap}});
+    pool[c]=len.map((l,i)=>{const cap=i===n-1?rest:Math.floor(cnt[c]*l/sum);rest-=cap;return{c,len:2,cap}});
   }
   // find a departure order that is proven to work with few slots
   let order=null;
-  for(let t=0;t<24&&!order;t++)order=plan(g.slice(),pool,Math.min(slots,Math.max(3,slots-2+diff)+(t>>3)),t?R:()=>1,W*H/aim*1.7);
+  for(let t=0;t<24&&!order;t++)order=plan(g.slice(),pool,Math.min(slots,Math.max(3,slots-2+diff)+(t>>3)),t?R:()=>1,W*H/aim*1.7,aim+12);
   if(!order)throw Error('Kein Lösungsweg: Bild '+level);
+  // no bus for a handful of grains: leftovers ride with a neighbour of their colour
+  for(let i=order.length;i--;){const b=order[i];if(b.cap>=160)continue;const n=order.slice(i+1).find(q=>q.c===b.c)||order.slice(0,i).reverse().find(q=>q.c===b.c);if(n){n.cap+=b.cap;order.splice(i,1)}}
   // park in reverse order: every bus has a free way out once the earlier ones are gone
-  for(let t=0;t<60;t++){const lot=park(order,R,D.jam);if(lot)return{g,buses:lot,order,slots}}
+  for(let t=0;t<60;t++){const lot=park(order,R,D.jam,shape(level+diff,order.length*(2.08+t*.008)|0));if(lot){
+    // mystery buses: their colour shows once the way out is free
+    const o=new Uint8Array(GX*GY);for(const b of lot)for(const c of cellsOf(b))o[c[1]*GX+c[0]]=1;for(const b of lot)if(R()<D.ask&&!wayOut(b,o).free)b.ask=1;
+    return{g,buses:lot,order,slots}}}
   throw Error('Parkplatz passt nicht: Bild '+level);
 }
-function plan(g,pool,K,R,big){
+function plan(g,pool,K,R,big,most){
   const left={},act=[],order=[];for(const c in pool)left[c]=pool[c].map(b=>({b:{...b},rest:b.cap}));
   for(let t=0;t<20000;t++){
     if(act.length<K){
       const e=exposed(g);let best=0,bs=0;
       for(const c in left)if(left[c].length&&e[c]&&!act.some(a=>a.b.c==c)){const s=e[c]*(.2+R());if(s>bs){bs=s;best=+c}}
-      if(best){const a=left[best].shift();act.push(a);order.push(a.b);if(order.length>32)return null}
+      if(best){const a=left[best].shift();act.push(a);order.push(a.b);if(order.length>most)return null}
     }
     let hit=0;
     for(let x=0;x<W;x++){let a;const i=reachable(g,x,c=>a=act.find(q=>q.b.c===c&&q.rest));if(i>=0){a.rest--;g[i]=0;hit++}}
@@ -217,14 +228,19 @@ function plan(g,pool,K,R,big){
 const cellsOf=b=>Array.from({length:b.len},(_,i)=>b.d%2?[b.x+i,b.y]:[b.x,b.y+i]);
 function wayOut(b,occ){const [dx,dy]=DIR[b.d];let x=b.x,y=b.y,n=0;if(b.d===1)x+=b.len-1;if(b.d===2)y+=b.len-1;
   for(;;){x+=dx;y+=dy;if(x<0||y<0||x>=GX||y>=GY)return{free:true,n};if(occ[y*GX+x])return{free:false,n};n++}}
-function park(order,R,jam){
+/* parking lots have shapes: the n innermost cells of a heart, circle, flower ... */
+const heartIn=(u,v)=>{const x=u*1.18,y=-v*1.2+.12,q=x*x+y*y-.72;return q*q*q-x*x*y*y*y*1.1<0};
+const FORMS=[(u,v)=>{for(let s=.1;s<2;s+=.05)if(heartIn(u/s,v/s))return s;return 2},(u,v)=>Math.hypot(u,v),(u,v)=>Math.max(Math.abs(u),Math.abs(v)),(u,v)=>Math.hypot(u,v)/(.8+.2*Math.cos(5*Math.atan2(u,-v))),(u,v)=>(Math.abs(u)+Math.abs(v))*.8,(u,v)=>Math.abs(Math.hypot(u,v)-.68)+.3];
+function shape(k,n){const f=Array.from({length:GX*GY},(_,i)=>FORMS[k%FORMS.length]((i%GX-(GX-1)/2)/(GX/2),((i/GX|0)-(GY-1)/2)/(GY/2))),cut=f.slice().sort((a,b)=>a-b)[Math.min(n,f.length)-1];return[f,f.map(v=>v<=cut)]}
+function park(order,R,jam,[form,room]){
   const occ=new Uint8Array(GX*GY),heat=new Float32Array(GX*GY),out=[];
   for(let k=order.length-1;k>=0;k--){
     const o=order[k];let best=null,bs=-1e9;
     for(let d=0;d<4;d++)for(let y=0;y<GY;y++)for(let x=0;x<GX;x++){
       const b={...o,x,y,d};if(d%2?x+b.len>GX:y+b.len>GY)continue;
       const cs=cellsOf(b);if(cs.some(c=>occ[c[1]*GX+c[0]])||!wayOut(b,occ).free)continue;
-      let s=R()*2.4;for(const c of cs){s+=heat[c[1]*GX+c[0]]*jam-Math.hypot(c[0]-4.5,(c[1]-4.5)*.9)*.5/b.len*2}
+      let s=R()*2.4;for(const c of cs){s+=heat[c[1]*GX+c[0]]*jam-(form[c[1]*GX+c[0]]*1.6+(room[c[1]*GX+c[0]]?0:9))}
+      if(s>bs-3){for(const c of cs)for(const [q,w] of DIR){const m=c[0]+q,n=c[1]+w;s+=m<0||n<0||m>=GX||n>=GY?0:occ[n*GX+m]?.55:room[n*GX+m]?0:.25}} // snuggle up, so the shape shows
       if(s>bs){bs=s;best=b}
     }
     if(!best)return null;
@@ -236,21 +252,21 @@ function park(order,R,jam){
 }
 
 /* ---------- state ---------- */
-const VW=460,VH=846,SX=50,SY=28,SC=3.6,SB=SY+H*SC,ROAD=352,RING=675,NR=9,MAXS=8,LANE=404;
+const VW=460,VH=846,SX=50,SY=28,SC=2.4,SB=SY+H*SC,ROAD=362,RING=558,NR=9,MAXS=8,LANE=404;
 let S,hist=[],level=0,diff=0,won={},best={},total=0,pen=0,time=0,skin=0,frame=0,first=true,sound=true,parts=[],conf=[],overlay='';
 try{const d=JSON.parse(localStorage.getItem('rekas-sandbus'));if(d){first=false;level=(d.level|0)%PICS.length;diff=Math.min(2,d.diff|0);won=d.won||{};best=d.best||{};if(!d.v){if(level>=15)level=((d.level|0)+DRAWN-15)%PICS.length;for(const o of [won,best])for(const k in o){const [a,q]=k.split('-');if(+a>=15){if(FOTOS[a-15])o['f'+(a-15)+'-'+q]=o[k];delete o[k]}}}total=d.total||0;skin=d.skin|0;frame=d.frame|0;sound=d.sound!==false}}catch(e){}
 const save=()=>{try{localStorage.setItem('rekas-sandbus',JSON.stringify({v:3,level,diff,won,best,total,skin,frame,sound}))}catch(e){}};
 /* some levels lend one or two rainbow buses that take every colour */
 const jokers=(l,d)=>d===0?+(l%4===2):d===1?+(l%3===1):[2,1,0][l%3];
 function fresh(l,d,rec){const b=build(l,d,rec);flip=0;
-  return{g:b.g,buses:b.buses,max:b.slots,plus:Math.min(DIFF[d].plus,MAXS-b.slots),phase:0,left:W*H,moving:1,done:0,tick:0,joker:jokers(l,d)}}
+  return{g:b.g,buses:b.buses,max:b.slots,plus:Math.min(DIFF[d].plus,MAXS-b.slots),d,phase:0,seq:0,left:W*H,moving:1,done:0,tick:0,joker:jokers(l,d)}}
 /* a running game survives closing the page */
-const pack=o=>({...o,g:String.fromCharCode(...o.g)}),unpack=o=>{for(const b of o.buses)if(b.path||b.mode==='merge'&&!b.T){delete b.path;b.mode='way';b.slot=null;b.rem=0;b.sp=4;b.d=b.d|0}return{...o,g:Uint8Array.from(o.g,c=>c.charCodeAt(0))}};
+const pack=o=>({...o,g:String.fromCharCode(...o.g)}),unpack=o=>({...o,g:Uint16Array.from(o.g,c=>c.charCodeAt(0))});
 function keepGame(){try{if(!S||S.done===1||!S.buses.some(b=>b.mode!=='lot'))return;
-  localStorage.setItem('rekas-spiel',JSON.stringify({k:key(level,diff),S:pack(S),pen,time,hist:hist.slice(-3).map(pack)}))}catch(e){}}
+  localStorage.setItem('rekas-spiel',JSON.stringify({v:5,k:key(level,diff),S:pack(S),pen,time,hist:hist.slice(-3).map(pack)}))}catch(e){}}
 function resume(){
-  try{const d=JSON.parse(localStorage.getItem('rekas-spiel'));if(!d||d.k!==key(level,diff)||d.S.g.length!==W*H)return false;
-    COL=palette(level);mixLut();REACH=PICS[level][1].pal?5:1;S=unpack(d.S);S.done=0;S.moving=1;pen=d.pen;time=d.time;hist=d.hist.map(unpack);hud();return true}catch(e){return false}
+  try{const d=JSON.parse(localStorage.getItem('rekas-spiel'));if(!d||d.v!==5||d.k!==key(level,diff)||d.S.g.length!==W*H)return false;
+    COL=palette(level);mixLut();grid(diff);S=unpack(d.S);S.done=0;S.moving=1;pen=d.pen;time=d.time;hist=d.hist.map(unpack);hud();return true}catch(e){return false}
 }
 function start(l){
   try{localStorage.removeItem('rekas-spiel')}catch(e){}hintId=-1;film=[];every=60;
@@ -261,31 +277,37 @@ function start(l){
 }
 /* test driver: plays silently, sparing with road slots; proves that a level can be solved */
 let dry=false;
-function drive(th,rnd,R){ // plays the current state S to its end
-  for(let t=0;t<16000&&!S.done;t++){
+let dead=Infinity;
+function drive(th,rnd,R,know=.8){ // plays the current state S to its end
+  for(let t=0;t<30000&&!S.done;t++){if(t%100===0&&performance.now()>dead)return false;
     if(t%10===0&&inUse()<S.max&&!S.buses.some(b=>b.mode==='way'||b.mode==='merge')){
       const e=exposed(S.g),on=new Set(S.buses.filter(b=>b.mode==='road').map(b=>b.c));let cov=0;for(const c of on)cov+=e[c];
       if(cov<th){const o=occNow();let best=null,bs=-1e9;
-        for(const b of S.buses)if(b.mode==='lot'&&e[b.c]&&!on.has(b.c)&&wayOut(b,o).free){const v=e[b.c]*(1+rnd*R())-b.id*.8;if(v>bs){bs=v;best=b}}
+        for(const b of S.buses)if(b.mode==='lot'&&e[b.c]&&!on.has(b.c)&&wayOut(b,o).free){const v=e[b.c]*(1+rnd*R())-b.id*know;if(v>bs){bs=v;best=b}}
         if(best)tap(best)}}
     tick()}
   return S.done===1;
 }
-const STYLES=[[12,0],[4,0],[8,1]];
-function silent(fn){const keep=S,keepFlip=flip,reach=REACH;dry=true;try{return fn(keep,keepFlip)}catch(e){return null}finally{S=keep;flip=keepFlip;dry=false;REACH=reach}}
-const solvable=(l,d,rec)=>!!silent(()=>{const R=rng(l*31+d);return STYLES.some(([th,rnd])=>{S=fresh(l,d,rec);return drive(th,rnd,R)})});
+/* how often a player gets through who just taps any free bus whose colour is showing */
+function careless(l,d,rec,n=8){return silent(()=>{const R=rng(l*7+d);let win=0;FAM.set(picture(l),1);
+  for(let k=0;k<n;k++){S=fresh(l,d,rec);for(let t=0;t<30000&&!S.done;t++){if(t%14===0&&inUse()<S.max){const e=exposed(S.g),o=occNow(),f=S.buses.filter(b=>b.mode==='lot'&&e[b.c]>8&&wayOut(b,o).free);if(f.length)tap(f[R()*f.length|0])}tick()}win+=S.done===1}
+  return win/n})}
+const thoughtful=(l,d,rec,n=8)=>silent(()=>{const R=rng(l*13+d);let win=0;FAM.set(picture(l),1);for(let k=0;k<n;k++){S=fresh(l,d,rec);win+=drive(6+k%3*6,.6,R,0)}return win/n});
+const STYLES=[[18,0],[6,0],[12,1]];
+function silent(fn){const keep=S,keepFlip=flip,fam=FAM.slice();dry=true;try{return fn(keep,keepFlip)}catch(e){return null}finally{S=keep;flip=keepFlip;dry=false;dead=Infinity;FAM.set(fam);if(keep)grid(keep.d)}}
+const solvable=(l,d,rec)=>!!silent(()=>{const R=rng(l*31+d);FAM.set(picture(l),1);return STYLES.some(([th,rnd])=>{S=fresh(l,d,rec);return drive(th,rnd,R)})});
 /* hint: only names a bus from which the driver really reaches the end */
 let hintId=-1,toastT;
 /* time lapse: a few dozen sand frames per game, played backwards in the win dialog */
 let film=[],every=60;
 function shoot(){if(S.tick%every)return;film.push([S.tick,S.g.slice()]);if(film.length>70){film=film.filter((_,i)=>i%2===0);every*=2}}
 function playFilm(c,back){
-  const seq=film.map(f=>f[1]),full=Uint8Array.from(picture(level),v=>v<<3|2);if(back)seq.reverse();
-  if(back)seq.push(full);else{seq.unshift(full);seq.push(new Uint8Array(W*H))}
-  const t=document.createElement('canvas');t.width=W;t.height=H;const x=t.getContext('2d'),im=x.createImageData(W,H),u=new Uint32Array(im.data.buffer),T0=performance.now(),D=calm?1:3200;
+  const seq=film.map(f=>f[1]),full=Uint16Array.from({length:W*H},(_,i)=>i+1);if(back)seq.reverse();
+  if(back)seq.push(full);else{seq.unshift(full);seq.push(new Uint16Array(W*H))}
+  const t=document.createElement('canvas');t.width=PW;t.height=PH;const P=PIX,x=t.getContext('2d'),im=x.createImageData(PW,PH),u=new Uint32Array(im.data.buffer),T0=performance.now(),D=calm?1:3200;
   const step=now=>{if(!c.isConnected)return;const k=Math.min(1,Math.max(0,(now-T0)/D)),g=seq[Math.round(k*(seq.length-1))];
-    for(let i=0;i<u.length;i++)u[i]=g[i]?LUT[g[i]]:0;x.putImageData(im,0,0);
-    on(c,720,548,()=>{if(level===0)message(0,0,720);else{X.fillStyle='#7c4668';X.fillRect(0,0,720,548)}X.imageSmoothingEnabled=false;X.drawImage(t,0,0,720,548)});
+    blit(g,P,u);x.putImageData(im,0,0);
+    on(c,720,548,()=>{if(level===0)message(0,0,720);else{X.fillStyle='#7c4668';X.fillRect(0,0,720,548)}X.drawImage(t,0,0,720,548)});
     if(k<1)requestAnimationFrame(step)};
   step(T0);
 }
@@ -298,15 +320,16 @@ function hint(){
 function think(){
   const o=occNow(),e=exposed(S.g),on=new Set(S.buses.filter(b=>['way','merge','road'].includes(b.mode)).map(b=>b.c));
   const c=S.buses.filter(b=>b.mode==='lot'&&e[b.c]&&wayOut(b,o).free).map(b=>[e[b.c]-b.id*.8-(on.has(b.c)?200:0),b.id]).sort((a,b)=>b[0]-a[0]).slice(0,6).map(a=>a[1]);
-  const end=performance.now()+2500,id=silent((keep,f)=>{const R=rng(S.tick);
-    for(const [th,rnd] of STYLES)for(const k of c){if(performance.now()>end)return null;S=structuredClone(keep);flip=f;const b=S.buses.find(b=>b.id===k);b.bump=0;if(tap(b)&&drive(th,rnd,R))return k}
+  const end=performance.now()+2000;let late=false;let id=silent((keep,f)=>{dead=end;const R=rng(S.tick);
+    for(const [th,rnd] of STYLES)for(const k of c){if(performance.now()>end){late=true;return null}S=structuredClone(keep);flip=f;const b=S.buses.find(b=>b.id===k);b.bump=0;if(tap(b)&&drive(th,rnd,R))return k}
     return null});
+  if(id==null&&late&&c.length){hintId=c[0];pen+=100;return toast('Der leuchtende Bus passt gerade gut. Das kostet 100 Punkte.')}
   if(id==null)return toast(c.length?S.joker?'Ich finde keinen sicheren Weg. Zeit für den Regenbogenbus!':'Ich finde gerade keinen sicheren Weg. „Zurück“ oder „+1 Platz“ hilft.':'Gerade passt kein freier Bus. Warte kurz oder mach den Weg frei.');
   hintId=id;pen+=100;toast('Nimm den leuchtenden Bus. Der Tipp kostet 100 Punkte.');beep(880,.15,'sine',.1);
 }
 function recheck(l){ // own pictures made with an older version: buses move differently now
-  const f=PICS[l][1],d=diff;if(!own.includes(f)||f.ok?.[d]===4)return false;
-  const done=v=>{if(v)f.lv[d]=v;(f.ok=f.ok||[])[d]=4;try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){}};
+  const f=PICS[l][1],d=diff;if(!own.includes(f)||f.ok?.[d]===5)return false;
+  const done=v=>{if(v)f.lv[d]=v;(f.ok=f.ok||[])[d]=5;try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){}};
   if(solvable(l,d)){done();return false}
   show('wait','<h2>Einen Moment</h2><p>Dein Bild wird an die neue Version angepasst …</p>');
   tune(l,d,0).then(v=>{done(v);start(l)});return true;
@@ -323,32 +346,48 @@ let slotShake=0;
 function tap(b){
   if(S.done||b.mode!=='lot'||b.bump)return false;
   const w=wayOut(b,occNow());
-  if(!w.free){b.bump=1;b.reach=w.n*CELL+5;beep(150,.12,'square',.05);return false}
-  if(inUse()>=S.max){slotShake=1;beep(110,.2,'square',.05);return false}
+  if(!w.free){b.bump=1;b.reach=w.n*CELL+5;thump(190,110,.1,.32);thump(170,90,.12,.22,.09);if(sound)buzz(8);return false}
+  if(inUse()>=S.max){slotShake=1;thump(150,75,.16,.34);thump(130,65,.18,.3,.14);return false}
   snap();
-  const [x,y]=mid(b),rem=Math.max(0,[y-LY-18,LX+GX*CELL-18-x,LY+GY*CELL-18-y,x-LX-18][b.d]); // up to the edge of the lot
+  const [x,y]=mid(b),p=[[x,y]];
+  if(b.d===1)p.push([RL,y],[RL,JY]);if(b.d===3)p.push([LL,y],[LL,JY]);
+  if(b.d===2){const e=x<VW*.62?LL:RL;p.push([x,BL],[e,BL],[e,JY])}
+  if(b.d===0)p.push([x,JY]);
   if(b.id===hintId&&!dry)hintId=-1;
-  Object.assign(b,{mode:'way',rem,sp:3,px:x,py:y,ang:b.d*Math.PI/2});
-  puff(x-DIR[b.d][0]*b.len*17,y-DIR[b.d][1]*b.len*17,3);slide(170,340,.16,.07);if(!dry){hud();keepGame()}return true;
+  Object.assign(b,{mode:'way',path:route(p),s:0,sp:3,seq:S.seq++,rem:[y-LY-18,LX+GX*CELL-18-x,LY+GY*CELL-18-y,x-LX-18][b.d],px:x,py:y,ang:b.d*Math.PI/2});
+  puff(x-DIR[b.d][0]*24,y-DIR[b.d][1]*24,5,1.3);thump(330,190,.09,.3);swish(260,900,.42,.16,.03);if(!dry){hud();keepGame()}return true;
+}
+/* lanes around the lot, and a way with round corners along them (one point every 4 px) */
+const LL=19,RL=VW-19,BL=VH-24,JY=434;
+function route(p){
+  const q=[p[0]];for(let i=1;i<p.length-1;i++){const [a,b,c]=[p[i-1],p[i],p[i+1]],m=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.hypot(c[0]-b[0],c[1]-b[1]),r=Math.min(30,m*.5,n*.5);if(r<1){q.push(b);continue}
+    for(let k=0;k<=8;k++){const t=k/8,u=1-t,s=[b[0]+(a[0]-b[0])*r/m,b[1]+(a[1]-b[1])*r/m],e=[b[0]+(c[0]-b[0])*r/n,b[1]+(c[1]-b[1])*r/n];q.push([u*u*s[0]+2*u*t*b[0]+t*t*e[0],u*u*s[1]+2*u*t*b[1]+t*t*e[1]])}}
+  q.push(p[p.length-1]);const out=[q[0]];let left=4;
+  for(let i=1;i<q.length;i++){let [x,y]=q[i-1],d=Math.hypot(q[i][0]-x,q[i][1]-y);while(d>=left){const k=left/d;x+=(q[i][0]-x)*k;y+=(q[i][1]-y)*k;d-=left;left=4;out.push([+x.toFixed(1),+y.toFixed(1)])}left-=d}
+  return out;
 }
 /* where a bus sweeps through the lot; crossing buses wait for each other */
-const sweep=b=>{const l=b.len*CELL/2,w=CELL/2-3,f=l+b.rem,[dx,dy]=DIR[b.d];return[b.px-(dx?dx>0?l:f:w),b.py-(dy?dy>0?l:f:w),b.px+(dx?dx>0?f:l:w),b.py+(dy?dy>0?f:l:w)]};
-const crossed=b=>{const p=sweep(b);return S.buses.some(o=>{if(o===b||o.mode!=='way'||o.d%2===b.d%2||o.sp<=3)return false;const q=sweep(o);return p[0]<q[2]&&q[0]<p[2]&&p[1]<q[3]&&q[1]<p[3]})};
+const sweep=b=>{const l=CELL,w=CELL/2-3,f=l+Math.max(0,b.rem-b.s),[dx,dy]=DIR[b.d];return[b.px-(dx?dx>0?l:f:w),b.py-(dy?dy>0?l:f:w),b.px+(dx?dx>0?f:l:w),b.py+(dy?dy>0?f:l:w)]};
+const crossed=b=>{const p=sweep(b);return S.buses.some(o=>{if(o===b||o.mode!=='way'||o.d%2===b.d%2||o.sp<=3||o.s>o.rem+20)return false;const q=sweep(o);return p[0]<q[2]&&q[0]<p[2]&&p[1]<q[3]&&q[1]<p[3]})};
+/* later buses brake behind earlier ones, so nobody drives into anybody */
+function gap(b){let v=24;const hx=Math.sin(b.ang),hy=-Math.cos(b.ang);
+  for(const o of S.buses)if(o!==b&&o.seq<b.seq&&(o.mode==='way'||o.mode==='merge'&&o.t<.45)){const dx=o.px-b.px,dy=o.py-b.py,a=dx*hx+dy*hy;if(a>4&&a<120&&Math.abs(dx*hy-dy*hx)<22)v=Math.min(v,Math.max(0,(Math.hypot(dx,dy)-CELL*2-2)*.5))}
+  return v}
 let puffs=[],chain=0,chainT=0;
-function puff(x,y,n){if(dry||calm)return;for(let i=0;i<n;i++)puffs.push({x:x+(Math.random()-.5)*14,y:y+(Math.random()-.5)*8,vx:(i-(n-1)/2)*.9,vy:-.3-Math.random()*.5,t:0,r:4+Math.random()*4})}
-/* the free ring place that is closest when the bus comes down */
+function puff(x,y,n,z=1){if(dry||calm)return;for(let i=0;i<n;i++)puffs.push({x:x+(Math.random()-.5)*12*z,y:y+(Math.random()-.5)*9*z,vx:(Math.random()-.5)*1.1,vy:-.25-Math.random()*.5,t:0,r:(5+Math.random()*4)*z})}
+/* the free ring place that fits best when the bus comes up onto the road */
 function landing(b,v){
   let best=null,bs=1e9;
   for(let i=0;i<NR;i++){if(S.buses.some(o=>o!==b&&o.slot===i&&o.mode!=='gone'))continue;
-    let T=30,x;for(let k=0;k<2;k++){x=ringX(i,v*T);T=Math.round(20+Math.hypot(x-b.px,ROAD-b.py)/32)}
-    x=ringX(i,v*T);if(x<36||x>VW-50)continue;const q=Math.abs(x-b.px)+Math.max(0,x-300)*.6;if(q<bs){bs=q;best={slot:i,T}}}
+    let T=20,x;for(let k=0;k<2;k++){x=ringX(i,v*T);T=Math.round(13+Math.hypot(x-b.px,ROAD-b.py)/11)}
+    x=ringX(i,v*T);const e=x-b.px;if(x<-12||e<-55||e>125)continue;const q=Math.abs(e-30);if(q<bs){bs=q;best={slot:i,T}}}
   return best;
 }
-const ringX=(i,ahead=0)=>((S.phase+ahead+i*RING/NR)%RING)-35;
+const ringX=(i,ahead=0)=>((S.phase+ahead+i*RING/NR)%RING)-28;
 function sendJoker(){
   if(S.done===1||!S.joker||S.buses.some(b=>b.joker&&['way','merge','road'].includes(b.mode)))return;
-  snap();S.joker--;S.done=0;const x=VW/2,y=VH+60;
-  S.buses.push({joker:1,c:0,len:3,id:1000+S.tick,fill:0,cap:Math.min(260,S.left),mode:'way',d:0,rem:110,sp:6,px:x,py:y,ang:0});
+  snap();S.joker--;S.done=0;const x=LL,y=VH+60;
+  S.buses.push({joker:1,c:0,len:3,id:1000+S.tick,fill:0,cap:Math.min(600,S.left),mode:'way',d:0,path:route([[x,y],[x,JY]]),s:0,rem:0,sp:12,seq:S.seq++,px:x,py:y,ang:0});
   [523,659,784,988].forEach((f,i)=>beep(f,.12,'triangle',.12,i*.07));hide();hud();keepGame();
 }
 function relieve(c){ // a grain taken by the rainbow bus is one less for the last bus of that colour
@@ -356,7 +395,7 @@ function relieve(c){ // a grain taken by the rainbow bus is one less for the las
   if(!t)return;t.b.cap--;
   if(t.b.mode==='lot'&&!t.b.cap){const [x,y]=mid(t.b);t.b.mode='gone';if(!calm)for(let k=0;k<8;k++)conf.push({x,y,vx:(Math.random()-.5)*4,vy:-2-Math.random()*2,c:k%2?'#ffffff':COL[c],r:y+50})}
 }
-const pull=(x,b)=>{for(let y=H-1;y>=0;y--){const v=S.g[y*W+x]>>3;if(v&&(b.joker||v===b.c))return y*W+x}return -1};
+const pull=(x,b)=>{for(let y=H-1;y>=0;y--){const v=FAM[S.g[y*W+x]];if(v&&(b.joker||v===b.c))return y*W+x}return -1};
 const lotEmpty=()=>!S.buses.some(b=>b.mode==='lot');
 function tick(){
   if(!dry&&!S.done&&!lotEmpty())time++;
@@ -364,31 +403,35 @@ function tick(){
   S.rush=lotEmpty()?Math.min(1.6,(S.rush||1)+.006):1; // last lap: gently faster
   const v=2*S.rush,last=lotEmpty()&&!S.buses.some(b=>b.mode==='way'||b.mode==='merge');S.phase=(S.phase+v)%RING;
   if(!dry){shoot();if(S.tick%300===0)keepGame()}
-  if(S.moving||S.dirty){S.dirty=0;S.moving=fall(S.g)}
+  if(!dry&&S.tick%6===0&&S.buses.some(b=>b.ask)){const o=occNow();for(const b of S.buses)if(b.ask&&(b.mode!=='lot'||wayOut(b,o).free)){b.ask=0;puff(...mid(b),6);beep(980,.09,'sine',.06)}}
+  if(S.moving||S.dirty){S.dirty=0;rev++;S.moving=fall(S.g)+(S.tick&1?fall(S.g):0)}
   for(const b of S.buses){
     if(b.bump){b.bump+=1;if(b.bump>22)b.bump=0}
     if(b.mode==='way'){
       if(b.sp<=3&&crossed(b))continue;
-      b.sp=Math.min(17,b.sp+1.1);const m=Math.min(b.sp,b.rem);b.px+=DIR[b.d][0]*m;b.py+=DIR[b.d][1]*m;b.rem-=m;
-      if(b.rem<=0){const l=landing(b,v);
-        if(l){Object.assign(b,l,{mode:'merge',t:0,x0:b.px,y0:b.py,a0:b.d===3?-Math.PI/2:b.d*Math.PI/2});puff(b.px,b.py,4);slide(330,760,.24,.08)}}
-    }else if(b.mode==='merge'){ // the leap: a curve that starts in driving direction and follows its place on the road
-      b.t=Math.min(1,b.t+1/b.T);const t=b.t,q=1-t,x=ringX(b.slot,v*q*b.T),cx=b.x0+DIR[b.d][0]*46,cy=b.y0+DIR[b.d][1]*46;
-      b.px=q*q*b.x0+2*q*t*cx+t*t*x;b.py=q*q*b.y0+2*q*t*cy+t*t*(ROAD-6);
-      const k=Math.min(1,t/.55),e=k*k*(3-2*k);b.ang=b.a0+(Math.PI/2-b.a0)*e;
-      if(t>=1){b.mode='road';b.land=1;b.px=ringX(b.slot);
-        if(!dry){puff(b.px-20,ROAD+14,3);puff(b.px+20,ROAD+14,3);chain=S.tick-chainT<75&&S.tick>=chainT?Math.min(7,chain+1):0;chainT=S.tick;
-          slide(210,70,.12,.2);beep([523,587,659,784,880,1047,1175,1319][chain],.16,'triangle',.13,.03);if(sound)buzz(12)}}
+      b.sp=Math.min(gap(b),b.sp+1.9);b.s+=b.sp;const n=b.path.length-1,k=Math.min(n,b.s/4),i=Math.min(n-1,k|0),f=k-i,P=b.path[i],Q=b.path[i+1];
+      b.px=P[0]+(Q[0]-P[0])*f;b.py=P[1]+(Q[1]-P[1])*f;let t=Math.atan2(Q[0]-P[0],P[1]-Q[1])-b.ang;b.ang+=Math.atan2(Math.sin(t),Math.cos(t))*.6;
+      if(!dry&&b.sp>5)for(const k of [23,33])puff(b.px-Math.sin(b.ang)*k,b.py+Math.cos(b.ang)*k,1,1.05);
+      if(k>=n){b.s=n*4;const l=landing(b,v);if(l)Object.assign(b,l,{mode:'merge',t:0,x0:b.px,y0:b.py,a0:Math.atan2(Math.sin(b.ang),Math.cos(b.ang)),path:0});else b.sp=0}
+    }else if(b.mode==='merge'){ // up onto the road: a curve that ends in its moving place
+      b.t=Math.min(1,b.t+1/b.T);const t=b.t*(1.5-.5*b.t),q=1-t,x=ringX(b.slot,v*(1-b.t)*b.T);
+      b.px=q*q*b.x0+2*q*t*b.x0+t*t*x;b.py=q*q*b.y0+2*q*t*(ROAD+2)+t*t*(ROAD-2);
+      const k=Math.min(1,b.t/.7),e=k*k*(3-2*k);b.ang=b.a0+(Math.PI/2-b.a0)*e;
+      if(!dry&&S.tick&1)puff(b.px-Math.sin(b.ang)*24,b.py+Math.cos(b.ang)*20,1);
+      if(b.t>=1){b.mode='road';b.land=1;b.px=ringX(b.slot);
+        if(!dry){puff(b.px-24,ROAD+12,5,1.2);chain=S.tick-chainT<75&&S.tick>=chainT?Math.min(7,chain+1):0;chainT=S.tick;thump(170,70,.13,.3);swish(900,300,.22,.08);
+          beep([523,587,659,784,880,1047,1175,1319][chain],.16,'triangle',.13);if(sound)buzz(12)}}
     }else if(b.mode==='road'){
       b.px=ringX(b.slot);if(b.land&&++b.land>26)b.land=0;
-      const a=Math.max(0,Math.round((b.px-32-SX)/SC)),z=Math.min(W,Math.round((b.px+32-SX)/SC));
+      const a=Math.max(0,Math.round((b.px-27-SX)/SC)),z=Math.min(W,Math.round((b.px+27-SX)/SC));
       let got=0;
-      for(let x=a;x<z&&b.fill<b.cap;x++){if((x+S.tick)%2)continue;const i=last?pull(x,b):reachable(S.g,x,c=>b.joker||c===b.c);
-        if(i>=0){const col=S.g[i]>>3;if(b.joker)relieve(col);S.dirty=1;S.g[i]=0;b.fill++;S.left--;got++;
-          if(!dry&&parts.length<260)parts.push({x:SX+x*SC,y:last?SY+(i/W|0)*SC:SB,tx:(Math.random()-.5)*26-4,b:b.id,t:0,c:col})}}
-      if(got&&S.tick%5===0)beep(700+b.fill/b.cap*500+Math.random()*80+(S.left<500?(500-S.left)*1.4:0),.03,'sine',S.left<500?.045:.025);
-      if(b.fill>=b.cap){b.mode='leave';b.t=0;if(!dry&&!calm)for(let k=0;k<7;k++)conf.push({x:b.px,y:ROAD-14,vx:(Math.random()-.5)*4,vy:-2-Math.random()*2.5,c:b.joker?BASE[1+k]:k%2?'#ffffff':COL[b.c],r:ROAD+30});beep(660,.1,'triangle',.12);beep(880,.1,'triangle',.12,.09);beep(1100,.16,'triangle',.12,.18);if(!dry)hud()}
-    }else if(b.mode==='leave'){b.px=ringX(b.slot);b.t+=1/22;if(b.t>=1){b.mode='gone';b.slot=null}}
+      for(let x=a;x<z&&b.fill<b.cap;x++){if((x+S.tick)%3)continue;const i=last?pull(x,b):reachable(S.g,x,c=>b.joker||c===b.c);
+        if(i>=0){const was=S.g[i],col=FAM[was];if(b.joker)relieve(col);S.dirty=1;rev++;S.g[i]=0;b.fill++;S.left--;got++;
+          if(!dry&&parts.length<700)parts.push({x:SX+x*SC,y:last?SY+(i/W|0)*SC:SB,tx:(Math.random()-.5)*20-2,w:Math.random()*6.3,s:.04+Math.random()*.022,b:b.id,t:0,c:cssOf(was)})}}
+      b.suck=(b.suck||0)*.86+(got?.14:0);flow+=dry?0:got;
+      if(got&&S.tick%7===0)beep([523,587,659,784,880,1047,1175,1319,1568,1760][Math.min(9,b.fill/b.cap*10|0)]*(S.left<900?1.5:1),.05,'sine',.035);
+      if(b.fill>=b.cap){b.mode='leave';b.t=0;if(!dry&&!calm)for(let k=0;k<7;k++)conf.push({x:b.px,y:ROAD-14,vx:(Math.random()-.5)*4,vy:-2-Math.random()*2.5,c:b.joker?BASE[1+k]:k%2?'#ffffff':COL[b.c],r:ROAD+30});thump(240,520,.09,.3);[784,1047,1319,1568].forEach((f,i)=>beep(f,.2,'',.13,.04+i*.055));swish(1200,5200,.35,.07,.05);if(!dry)hud()}
+    }else if(b.mode==='leave'){b.px=ringX(b.slot);b.t+=1/26;if(b.t>=1){if(!dry)puff(b.px,ROAD-18,8,1.2);b.mode='gone';b.slot=null}}
   }
   if(!S.done&&S.left===0){S.done=1;if(!dry)win()}
   // stuck: road full, everybody arrived, sand at rest, no matching grain at the bottom
@@ -401,25 +444,42 @@ function tick(){
 /* ---------- sound ---------- */
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let ac,pick=0;
-function beep(f,d,type,vol,wait=0){
-  if(dry||!sound||!ac)return;
-  const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+wait;
-  o.type=type;o.frequency.value=f;v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.0001,t+d);
-  o.connect(v).connect(ac.destination);o.start(t);o.stop(t+d);
+/* everything runs through one soft room: gentle limiter plus a short generated reverb */
+let bus=null,rain=null,flow=0;
+function audio(){
+  if(bus||!ac)return;const n=ac.sampleRate,noise=(sec,f)=>{const b=ac.createBuffer(1,n*sec|0,n),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=f(i/d.length);return b};
+  const lim=ac.createDynamicsCompressor();lim.threshold.value=-16;lim.ratio.value=5;lim.connect(ac.destination);
+  bus=ac.createGain();bus.gain.value=.95;bus.connect(lim);
+  const rev=ac.createConvolver(),wet=ac.createGain();rev.buffer=noise(1.3,t=>(Math.random()*2-1)*(1-t)**3.2);wet.gain.value=.2;bus.connect(rev).connect(wet).connect(lim);
+  bus.white=noise(2,()=>Math.random()*2-1);
+  // running sand: noise made of many small ticks, opened by the amount of grains that flow
+  const src=ac.createBufferSource(),hi=ac.createBiquadFilter(),band=ac.createBiquadFilter(),g=ac.createGain();let z=0;
+  src.buffer=noise(3,()=>{z=Math.random()<.07?Math.random()*2-1:z*.55;return z*.8+(Math.random()*2-1)*.16});src.loop=true;hi.type='highpass';hi.frequency.value=900;band.type='lowpass';band.frequency.value=3200;g.gain.value=0;
+  src.connect(hi).connect(band).connect(g).connect(bus);src.start();rain={g,band};
 }
-
+function beep(f,d,type,vol,wait=0){ // warm plucked tone, like a kalimba
+  if(dry||!sound||!ac)return;audio();
+  const t=ac.currentTime+wait,g=ac.createGain(),len=Math.max(.25,d*2.6);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol*1.15,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+len);g.connect(bus);
+  for(const [m,v,l] of [[1,1,len],[2.01,.22,len*.6],[5.4,.09,.07]]){const o=ac.createOscillator(),q=ac.createGain();o.frequency.value=f*m;q.gain.setValueAtTime(v,t);q.gain.exponentialRampToValueAtTime(.0001,t+l);o.connect(q).connect(g);o.start(t);o.stop(t+l+.02)}
+}
+function thump(f,to,d,vol,wait=0){ // round low knock
+  if(dry||!sound||!ac)return;audio();
+  const t=ac.currentTime+wait,o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(bus);o.start(t);o.stop(t+d+.02);
+}
+function swish(f,to,d,vol,wait=0){ // soft air, for driving and smoke
+  if(dry||!sound||!ac)return;audio();
+  const t=ac.currentTime+wait,s=ac.createBufferSource(),b=ac.createBiquadFilter(),g=ac.createGain();s.buffer=bus.white;b.type='bandpass';b.Q.value=.8;b.frequency.setValueAtTime(f,t);b.frequency.exponentialRampToValueAtTime(to,t+d);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+d*.3);g.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(b).connect(g).connect(bus);s.start(t,Math.random());s.stop(t+d+.02);
+}
+function pour(){ // called once per frame: the rustle follows the sand
+  if(!rain)return;const on=sound&&!overlay&&!document.hidden?Math.min(1,flow/14):0,t=ac.currentTime;
+  rain.g.gain.setTargetAtTime(on*.34,t,on?.05:.12);const full=S.buses.filter(b=>b.mode==='road'&&b.suck>.2).reduce((m,b)=>Math.max(m,b.fill/b.cap),0);rain.band.frequency.setTargetAtTime(2200+full*5200,t,.08);flow*=.72;
+}
 const buzz=p=>{if(navigator.userActivation?.hasBeenActive)navigator.vibrate?.(p)};
-function slide(f,to,d,vol){ // gliding tone for take-off and landing
-  if(dry||!sound||!ac)return;
-  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type='sine';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);
-  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d);
-}
-
 /* ---------- drawing ---------- */
-const cv=$('c'),MAIN=cv.getContext('2d');let X=MAIN;const sand=document.createElement('canvas');sand.width=W;sand.height=H;
-const SXC=sand.getContext('2d'),img=SXC.createImageData(W,H),u32=new Uint32Array(img.data.buffer);
-const LUT=new Uint32Array(128);
-const mixLut=()=>{for(let c=1;c<COL.length;c++)for(let s=0;s<8;s++){const f=(s-2)*.05,q=rgb(COL[c]).map(v=>Math.max(0,Math.min(255,v+f*(f>0?255-v+60:v+40)))|0);LUT[c<<3|s]=0xff000000|q[2]<<16|q[1]<<8|q[0]}};
+const cv=$('c'),MAIN=cv.getContext('2d');let X=MAIN;const sand=document.createElement('canvas');sand.width=PW;sand.height=PH;
+const SXC=sand.getContext('2d'),img=SXC.createImageData(PW,PH),u32=new Uint32Array(img.data.buffer);
+let shown=null,shownT=-1;
 let scale=1;
 function size(){
   const st=$('stage'),k=Math.min(st.clientWidth/VW,st.clientHeight/VH),dpr=Math.min(3,devicePixelRatio||1);
@@ -440,9 +500,9 @@ const SYM=['',heart(0,0,5.6),'M0 -6.4L5 0L0 6.4L-5 0z',starPath(5,6.6,3),petals(
 function sym(c,x,y,k=1,turn=0){X.save();X.translate(x,y);X.rotate(turn);X.scale(k,k);X.lineJoin='round';X.lineWidth=2.6;X.strokeStyle=tone(COL[c],-.55);X.stroke(SYM[c]);X.fillStyle='#fff';X.fill(SYM[c],'evenodd');X.restore()}
 let chips=[],chipsOf;
 function findChips(){ // which colours lie at the bottom right now
-  const out=[];for(let s=0;s<10;s++){const n=new Array(12).fill(0);for(let x=s*10;x<s*10+10;x++)for(let q=1;q<=REACH;q++)n[S.g[(H-q)*W+x]>>3]++;n[0]=0;const c=n.indexOf(Math.max(...n));if(!n[c])continue;
+  const out=[];for(let s=0;s<10;s++){const n=new Array(12).fill(0);for(let x=s*15;x<s*15+15;x++)for(let q=1;q<=REACH;q++)n[FAM[S.g[(H-q)*W+x]]]++;n[0]=0;const c=n.indexOf(Math.max(...n));if(!n[c])continue;
     const l=out[out.length-1];if(l&&l.c===c&&l.b===s-1)l.b=s;else out.push({c,a:s,b:s})}
-  chips=out.map(o=>[o.c,SX+(o.a+o.b+1)*5*SC]);
+  chips=out.map(o=>[o.c,SX+(o.a+o.b+1)*7.5*SC]);
 }
 /* things to unlock with the total score */
 const SKINS=[['Klassisch',0],['Schleife',2500],['Katzenohren',6000],['Blümchen',12000],['Krone',20000]];
@@ -486,62 +546,72 @@ function scene(){
   rr(LX-4,LY-2,GX*CELL+8,GY*CELL+6,14,'#ffdcea');
 }
 const BOW=['#e8395f','#ff9850','#ffd84f','#55b972','#4f7fe3','#a274e0'];
-function topBus(b){ // seen from above, nose up
-  const h=b.len*CELL-6,w=28,c=b.joker?'#ffffff':COL[b.c];let x,y,a;
-  if(b.mode==='lot'){[x,y]=mid(b);a=b.d*Math.PI/2;if(b.bump){const k=Math.sin(b.bump/22*Math.PI)*Math.min(b.reach,26);x+=DIR[b.d][0]*k;y+=DIR[b.d][1]*k}}
+function topBus(b){ // little van seen from above, nose up
+  const h=46.7,w=21.5,z=b.z||CELL*3/76,c=b.joker?'#ffffff':b.ask?'#4b4160':COL[b.c],g=b.ask?'#2c2540':'#33425f';let x,y,a;
+  if(b.mode==='lot'){[x,y]=mid(b);a=b.d*Math.PI/2;if(b.bump){const k=Math.sin(b.bump/22*Math.PI)*Math.min(b.reach,22);x+=DIR[b.d][0]*k;y+=DIR[b.d][1]*k}}
   else{x=b.px;y=b.py;a=b.ang}
-  if(b.mode!=='merge'){X.save();X.translate(x+2,y+5);X.rotate(a);rr(-w/2,-h/2,w,h,8,'#3b2a4d44');X.restore()}
-  X.save();X.translate(x,y);X.rotate(a);
-  if(b.mode==='way'&&b.sp&&!calm){const k=b.sp/17;X.scale(1-.1*k,1+.12*k)}
-  if(b.mode==='lot'&&b.id===hintId){const g=3+Math.sin(performance.now()/130)*2.5;rr(-w/2-4-g,-h/2-4-g,w+8+g*2,h+8+g*2,14,'#fff');rr(-w/2-2-g/2,-h/2-2-g/2,w+4+g,h+4+g,12,'#ffb400')}
-  rr(-w/2-2,-h/2+9,w+4,8,3,'#2d2740');rr(-w/2-2,h/2-17,w+4,8,3,'#2d2740');
-  rr(-w/2,-h/2,w,h,8,tone(c,-.28));rr(-w/2+1.5,-h/2+1,w-3,h-4,7,c);
-  rr(-w/2+4,-h/2+4,w-8,7,3,'#26354f');rr(-w/2+5,-h/2+5,7,2.5,1,'#9fd6ef');
-  rr(-w/2+4,h/2-9,w-8,4,2,'#26354f');
-  rr(-w/2+4,-h/2+14,w-8,h-26,5,tone(c,.2));
-  X.fillStyle=tone(c,.55);X.fillRect(-w/2+6,-h/2+16,2,h-30);
-  if(b.joker)BOW.forEach((q,i)=>{X.fillStyle=q;X.fillRect(-w/2+2,-h/2+14+i*(h-26)/6,w-4,(h-26)/6+.4)});else sym(b.c,0,b.len===2?16.5:27,b.len===2?1:1.25,-a);hat(skin,0,-h/2+(skin===2?5:12),1,c);
-  // arrow
-  const s=b.len===2?.78:1.1;X.translate(0,b.len===2?-2:-8);X.scale(s,s);X.beginPath();X.moveTo(0,-9);X.lineTo(8,0);X.lineTo(3.2,0);X.lineTo(3.2,11);X.lineTo(-3.2,11);X.lineTo(-3.2,0);X.lineTo(-8,0);X.closePath();
-  X.lineJoin='round';X.lineWidth=3;X.strokeStyle=tone(c,-.45);X.stroke();X.fillStyle='#fff';X.fill();
+  if(b.mode!=='merge'){X.save();X.translate(x+2,y+4);X.rotate(a);X.scale(z,z);rr(-w/2,-h/2,w,h,9,'#3b2a4d44');X.restore()}
+  X.save();X.translate(x,y);X.rotate(a);X.scale(z,z);
+  if(b.mode==='way'&&b.sp&&!calm){const k=b.sp/20;X.scale(1-.07*k,1+.09*k)}
+  if(b.mode==='lot'&&b.id===hintId){const q=3+Math.sin(performance.now()/130)*2.5;rr(-w/2-4-q,-h/2-4-q,w+8+q*2,h+8+q*2,15,'#fff');rr(-w/2-2-q/2,-h/2-2-q/2,w+4+q,h+4+q,13,'#ffb400')}
+  rr(-w/2-2.4,-h/2+11,w+4.8,4,2,tone(c,-.4)); // mirrors
+  rr(-w/2,-h/2,w,h,[10,10,7,7],tone(c,-.3));rr(-w/2+.8,-h/2+.4,w-1.6,h-2.4,[9.5,9.5,6.5,6.5],c);
+  X.fillStyle='#fff6c9';X.beginPath();X.arc(-6.8,-h/2+3.4,1.9,0,7);X.arc(6.8,-h/2+3.4,1.9,0,7);X.fill();
+  X.fillStyle=g;X.beginPath();X.moveTo(-8.6,-h/2+13);X.quadraticCurveTo(0,-h/2+2.5,8.6,-h/2+13);X.quadraticCurveTo(0,-h/2+10,-8.6,-h/2+13);X.fill();
+  X.strokeStyle='#bfe6f7';X.lineWidth=1.3;X.beginPath();X.moveTo(-5.5,-h/2+9.6);X.quadraticCurveTo(-3,-h/2+7.6,0,-h/2+7.3);X.stroke();
+  rr(-w/2+1.6,-h/2+17,1.8,h-26,1,g);rr(w/2-3.4,-h/2+17,1.8,h-26,1,g);rr(-7,h/2-5.4,14,2.6,1.3,g);
+  rr(-w/2+4.4,-h/2+14.5,w-8.8,h-22,5,tone(c,.24)); // roof
+  if(b.joker)BOW.forEach((q,i)=>{X.fillStyle=q;X.fillRect(-w/2+4.4,-h/2+15+i*(h-23)/6,w-8.8,(h-23)/6+.4)});else if(b.ask){X.save();X.translate(0,h/2-13.5);X.rotate(-a);X.font='800 15px "Baloo 2",sans-serif';X.textAlign='center';X.textBaseline='middle';X.fillStyle='#ffd84f';X.fillText('?',0,1);X.restore()}else sym(b.c,0,h/2-14,.8,-a);
+  hat(skin,0,-h/2+(skin===2?4:9),.66,c);
+  X.translate(0,b.joker?3:-3);X.scale(.72,.72);X.beginPath();X.moveTo(0,-9);X.lineTo(8,0);X.lineTo(3.2,0);X.lineTo(3.2,9);X.lineTo(-3.2,9);X.lineTo(-3.2,0);X.lineTo(-8,0);X.closePath();
+  X.lineJoin='round';X.lineWidth=3.6;X.strokeStyle=tone(c,-.5);X.stroke();X.fillStyle='#fff';X.fill();
   X.restore();
 }
-function leap(b){ // in the air: the bus turns, then rolls from its roof onto its wheels
-  const t=b.t,z=calm?0:Math.sin(Math.PI*t),far=Math.hypot(b.px-b.x0,ROAD-b.y0),h=b.len*CELL-6,k=Math.min(1,Math.max(0,(t-.42)/.3)),roll=k*Math.PI/2;
-  X.fillStyle=`rgba(59,42,77,${.3-.16*z})`;X.beginPath();X.ellipse(b.px,b.py+12+10*t,34-8*z,12-7*t,0,0,7);X.fill();
-  X.save();X.translate(b.px,b.py-z*(26+Math.min(60,far*.14)));X.scale(1+.32*z,1+.32*z);X.translate(-b.px,-b.py);
-  if(k<1){X.save();X.translate(b.px,b.py);X.rotate(b.ang);X.scale(Math.cos(roll),1+(64/h-1)*k);topBus({...b,px:0,py:0,ang:0});X.restore()}
-  if(k>0){X.save();X.translate(b.px,b.py);X.rotate(-.22*Math.sin((t-.42)/.58*Math.PI*2));X.scale(1,Math.sin(roll));sideBus({...b,px:0,at:-6,air:1});X.restore()}
-  X.restore();
+function enter(b){ // turning onto the road: rolls from the top view into the side view
+  const k=Math.min(1,Math.max(0,(b.t-.5)/.35)),a=k*Math.PI/2;
+  X.fillStyle='#3b2a4d33';X.beginPath();X.ellipse(b.px,b.py+10+8*b.t,24,9-4*b.t,0,0,7);X.fill();
+  if(k<1){X.save();X.translate(b.px,b.py);X.rotate(b.ang);X.scale(Math.cos(a),1);topBus({...b,px:0,py:0,ang:0,z:CELL*3/76*(1-b.t)+b.t*1.05});X.restore()}
+  if(k>0){X.save();X.translate(b.px,b.py);X.rotate(b.ang-Math.PI/2);X.scale(1,Math.sin(a));sideBus({...b,px:0,at:0,air:1});X.restore()}
 }
-function sideBus(b){ // on the road: open-top bus with its load
-  const c=b.joker?'#ff9ac8':COL[b.c],x=b.px,y=b.at??ROAD-6,f=b.cap?b.fill/b.cap:1;
-  X.save();X.translate(x,y);if(b.mode==='leave'){const k=1-b.t*b.t;X.translate(0,-b.t*16);X.scale(k,k);X.globalAlpha=k}
-  if(!b.air){X.fillStyle='#3b2a4d55';X.beginPath();X.ellipse(0,21,34,4,0,0,7);X.fill()}
-  if(b.land&&!calm){const q=Math.exp(-b.land/7)*Math.cos(b.land*.52)*.34;X.translate(0,23);X.scale(1+q*.6,1-q);X.translate(0,-23)}
-  if(f>0){X.fillStyle=tone(c,.12);X.beginPath();X.moveTo(-29,2);X.quadraticCurveTo(-6,2-26*f,17,2);X.closePath();X.fill()}
-  rr(-32,-4,64,22,5,tone(c,-.25));rr(-32,-4,64,18,5,c);if(b.joker)BOW.forEach((q,i)=>{X.fillStyle=q;X.fillRect(-29+i*7.4,-3,7.6,16)});
-  rr(15,-17,18,33,6,c);rr(20,-13,11,12,3,'#bfe9f7');rr(20,-13,11,4,2,'#eefaff');
-  rr(-30,-2,44,3,1.5,tone(c,.45));rr(29,7,5,4,2,'#fff3a8');
-  for(const w of [-19,19]){X.fillStyle='#2d2740';X.beginPath();X.arc(w,17,6.5,0,7);X.fill();X.fillStyle='#d9d3e8';X.beginPath();X.arc(w,17,2.6,0,7);X.fill()}
-  X.font='800 13px "Baloo 2",sans-serif';X.textAlign='center';X.lineWidth=3.5;X.strokeStyle='#3b2a4d';X.fillStyle='#fff';const t=Math.floor(f*100)+'%';if(!b.icon)X.strokeText(t,-8,13);if(!b.icon){X.fillText(t,-8,13)}if(!b.joker)sym(b.c,24,7,.75);hat(skin,24,skin===2?-17:-19,.85,c);
+const BODY=new Path2D('M-27 9V-9Q-27 -21 -15 -21H12Q20 -21 23.5 -12L26 -4Q27.5 -1 27.5 3V9Q27.5 13 23.5 13H-23Q-27 13 -27 9z'),
+  GLASS=['M-23.5 -8.5Q-23.5 -17 -16 -17H-12.5V-5H-23.5z','M-10 -17H-.5V-5H-10z','M2 -17H11Q16.5 -17 19 -11.5L21.8 -5H2z'].map(d=>new Path2D(d));
+function sideBus(b){ // on the road: a round minibus, the sand rises behind its windows
+  const c=b.joker?'#ff9ac8':COL[b.c],x=b.px,y=b.at??ROAD-2,f=b.cap?Math.min(1,b.fill/b.cap):1;
+  X.save();X.translate(x,y);if(b.mode==='leave'){const k=b.t<.35?1+Math.sin(b.t/.35*Math.PI/2)*.24:1.24*(1-((b.t-.35)/.65)**2);X.translate(0,-b.t*20);X.scale(k,k);X.globalAlpha*=Math.min(1,2.2-b.t*2.2)}
+  if(!b.air){X.fillStyle='#3b2a4d44';X.beginPath();X.ellipse(0,18.5,29,3.6,0,0,7);X.fill()}
+  if(b.mode==='road'&&!calm&&!b.icon){X.translate(0,Math.sin((S.tick+b.id*9)*.35)*.5);const q=(b.suck||0)*Math.sin(S.tick*.55)*.05;X.translate(0,18);X.scale(1-q,1+q);X.translate(0,-18)}
+  if(b.land&&!calm){const q=Math.exp(-b.land/7)*Math.cos(b.land*.52)*.2;X.translate(0,18);X.scale(1+q*.6,1-q);X.translate(0,-18)}
+  X.fillStyle=c;X.fill(BODY);X.save();X.clip(BODY);
+  X.fillStyle=tone(c,.62);X.fillRect(-30,-22,60,3.6); // light roof
+  X.fillStyle=tone(c,-.16);X.fillRect(-30,8.6,60,6);X.fillStyle='#ffffffcc';X.fillRect(-30,-2.6,60,1.8);
+  if(b.joker)BOW.forEach((q,i)=>{X.fillStyle=q;X.fillRect(-27+i*9.2,-.8,9.3,9.4)});
+  X.restore();X.strokeStyle=tone(c,-.42);X.lineWidth=1.3;X.stroke(BODY);
+  for(const q of GLASS){X.save();X.fillStyle='#d8f1fb';X.fill(q);X.clip(q);if(f>0){X.fillStyle=b.joker?'#ffd84f':tone(c,.1);X.beginPath();X.moveTo(-27,-5);for(let i=-27;i<=27;i+=3)X.lineTo(i,-5-12.4*f+Math.sin(i*.5+b.id)*.7*(f<1));X.lineTo(27,-5);X.fill()}
+    X.fillStyle='#ffffff88';X.beginPath();X.moveTo(-20,-17);X.lineTo(-17,-17);X.lineTo(-21,-5);X.lineTo(-24,-5);X.moveTo(-5,-17);X.lineTo(-2.5,-17);X.lineTo(-6.5,-5);X.lineTo(-9,-5);X.moveTo(9,-17);X.lineTo(12,-17);X.lineTo(8,-5);X.lineTo(5,-5);X.fill();X.restore();X.strokeStyle=tone(c,-.42);X.lineWidth=1;X.stroke(q)}
+  X.fillStyle='#fff3b0';X.strokeStyle=tone(c,-.42);X.lineWidth=.9;X.beginPath();X.arc(24,3.4,2.5,0,7);X.fill();X.stroke();X.fillStyle='#ff6b7d';X.fillRect(-26.6,1.4,1.8,4);
+  X.fillStyle='#ff9ab8';X.globalAlpha*=.75;X.beginPath();X.ellipse(20,8.4,2.4,1.5,0,0,7);X.fill();X.globalAlpha/=.75;
+  for(const w of [-15,15]){X.fillStyle=tone(c,-.3);X.beginPath();X.arc(w,12.4,7.4,Math.PI,0);X.fill();X.fillStyle='#3a3350';X.beginPath();X.arc(w,13,5.8,0,7);X.fill();X.fillStyle='#fff';X.beginPath();X.arc(w,13,3,0,7);X.fill();X.fillStyle=c;X.beginPath();X.arc(w,13,1.4,0,7);X.fill()}
+  if(!b.icon){X.font='800 11px "Baloo 2",sans-serif';X.textAlign='center';X.lineWidth=3;X.lineJoin='round';X.strokeStyle='#3b2a4d';X.fillStyle='#fff';const t=Math.floor(f*100)+'%';X.strokeText(t,0,8.4);X.fillText(t,0,8.4)}
+  if(!b.joker){X.fillStyle=tone(c,-.42);X.beginPath();X.arc(-14,-22.5,7,0,7);X.fill();X.fillStyle=c;X.beginPath();X.arc(-14,-22.5,6,0,7);X.fill();sym(b.c,-14,-22.5,.66)}
+  hat(skin,7,skin===2?-19:-22,.8,c);
   X.restore();
 }
 function draw(){
-  X.setTransform(scale,0,0,scale,0,0);X.imageSmoothingEnabled=false;
+  X.setTransform(scale,0,0,scale,0,0);X.imageSmoothingEnabled=true;X.imageSmoothingQuality='high';
   scene();
-  for(let i=0;i<u32.length;i++)u32[i]=LUT[S.g[i]];
-  SXC.putImageData(img,0,0);X.drawImage(sand,SX,SY,W*SC,H*SC);
+  if(shown!==S||shownT!==rev||S.done||S.tick<3){blit(S.g,PIX,u32);SXC.putImageData(img,0,0);shown=S;shownT=rev}
+  X.drawImage(sand,SX,SY,W*SC,H*SC);
   corners(frame);
   if(S.tick%10===0||chipsOf!==S){chipsOf=S;findChips()}
   for(const [c,x] of chips){X.fillStyle=COL[c];X.strokeStyle='#fff';X.lineWidth=2;X.beginPath();X.arc(x,SB+5,8.5,0,7);X.fill();X.stroke();sym(c,x,SB+5,.8)}
   for(const b of S.buses)if(b.mode==='lot')topBus(b);
   for(const b of S.buses)if(b.mode==='road'||b.mode==='leave')sideBus(b);
+  puffs=puffs.filter(p=>{p.t+=.045;p.x+=p.vx;p.y+=p.vy;if(p.t>=1)return false;X.globalAlpha=.85*(1-p.t)**1.3;X.fillStyle='#fff';X.beginPath();X.arc(p.x,p.y,p.r*(.6+p.t*1.1),0,7);X.fill();return true});X.globalAlpha=1;
   for(const b of S.buses)if(b.mode==='way')topBus(b);
-  puffs=puffs.filter(p=>{p.t+=.045;p.x+=p.vx;p.y+=p.vy;if(p.t>=1)return false;X.globalAlpha=.75*(1-p.t);X.fillStyle='#fff';X.beginPath();X.arc(p.x,p.y,p.r*(.6+p.t*1.1),0,7);X.fill();return true});X.globalAlpha=1;
-  for(const b of S.buses)if(b.mode==='merge')leap(b);
-  parts=parts.filter(p=>{p.t+=.07;const b=S.buses.find(q=>q.id===p.b);if(p.t>=1||!b)return false;
-    X.fillStyle=COL[p.c];X.fillRect(p.x+(b.px+p.tx-p.x)*p.t*p.t,p.y+(ROAD-9-p.y)*p.t,3.4,3.4);return true});
+  for(const b of S.buses)if(b.mode==='merge')enter(b);
+  for(const b of S.buses)if(b.mode==='road'&&b.suck>.05&&!calm){const q=X.createLinearGradient(0,SB,0,ROAD-18);q.addColorStop(0,'#ffffff00');q.addColorStop(1,`rgba(255,255,255,${.5*Math.min(1,b.suck)})`);X.fillStyle=q;X.beginPath();X.moveTo(b.px-30,SB+1);X.lineTo(b.px+30,SB+1);X.lineTo(b.px+17,ROAD-20);X.lineTo(b.px-17,ROAD-20);X.fill()}
+  parts=parts.filter(p=>{p.t+=p.s;const b=S.buses.find(q=>q.id===p.b);if(p.t>=1||!b)return false;
+    X.fillStyle=p.c;const e=p.t**1.9,z=2.9-p.t*.9;X.fillRect(p.x+(b.px+p.tx*(1-p.t*.5)-p.x)*e+Math.sin(p.w+p.t*7)*6*p.t*(1-p.t)*2,p.y+(ROAD-21-p.y)*p.t**1.35,z,z);return true});
   conf=conf.filter(p=>{if(p.w>0){p.w--;return true}p.x+=p.vx;p.y+=p.vy;p.vy+=.12;X.fillStyle=p.c;X.save();X.translate(p.x,p.y);X.fill(deco);X.restore();return p.y<(p.r||VH)});
 }
 let last=0,acc=0,pace=1;
@@ -551,7 +621,7 @@ function loop(t){
   acc+=Math.min(100,t-last)*pace;last=t;
   if(!overlay||overlay==='win'||overlay==='lose')while(acc>=16.6){tick();acc-=16.6}else acc=0;
   if(slotShake>0){slotShake-=.05;$('slots').style.transform=`translateX(${Math.sin(slotShake*30)*5*Math.max(0,slotShake)}px)`}
-  draw();requestAnimationFrame(loop);
+  draw();pour();requestAnimationFrame(loop);
 }
 
 /* ---------- interface ---------- */
@@ -569,7 +639,7 @@ function undo(){if(hist.length){pen+=50;S=hist.pop();parts=[];hintId=-1;film=fil
 function plus(){if(S.plus){pen+=200;S.plus--;S.max++;if(S.done===2)S.done=0;hide();hud();keepGame()}}
 const pts=n=>n.toLocaleString('de-DE');
 /* base per difficulty + 10 per second under par - help used; never below half the base */
-const score=()=>{const base=[1000,2000,3000][diff],par=S.buses.length*9;return Math.max(base/2,base+Math.max(0,Math.round(par-time/60))*10-pen)};
+const score=()=>{const base=[1000,2000,3000][diff],par=S.buses.length*6;return Math.max(base/2,base+Math.max(0,Math.round(par-time/60))*10-pen)};
 function win(){
   const got=score(),k=key(level,diff),old=best[k]||0,record=got>old;if(record)best[k]=got;const was=total;total+=got;hist=[];try{localStorage.removeItem('rekas-spiel')}catch(e){}
   const fresh=[...SKINS.map(a=>['Busse',a]),...FRAMES.map(a=>['Rahmen',a])].filter(([,a])=>a[1]>was&&a[1]<=total).map(([t,a])=>t+' „'+a[0]+'“');
@@ -586,19 +656,19 @@ const on=(c,w,h,fn)=>{c.width=w;c.height=h;const k=X;X=c.getContext('2d');try{fn
 function shop(){
   const box=(list,cur,kind)=>'<div class="opts">'+list.map(([n,p],i)=>`<button data-${kind}="${i}" aria-pressed="${i===cur}" ${p>total?'disabled':''}><canvas></canvas>${n}<small>${p>total?'ab '+pts(p):i===cur?'Ausgewählt':'Frei'}</small></button>`).join('')+'</div>';
   show('shop','<h2>Sammlung</h2><p>Du hast '+pts(total)+' Punkte gesammelt. Sie schalten Neues frei und bleiben dir erhalten.</p><h3>Busse</h3>'+box(SKINS,skin,'s')+'<h3>Rahmen</h3>'+box(FRAMES,frame,'f')+'<div class="row"><button class="go" id="oBack">Fertig</button></div>');
-  for(const b of $('box').querySelectorAll('[data-s]')){const i=+b.dataset.s;on(b.querySelector('canvas'),240,140,()=>{X.scale(2,2);X.fillStyle='#ffdcea';X.fillRect(0,0,120,70);const k=skin,p=COL;skin=i;COL=BASE;topBus({mode:'way',len:2,c:8,px:32,py:37,ang:0,id:-2});sideBus({mode:'road',c:10,px:82,fill:0,cap:1,py:0,at:44});skin=k;COL=p});b.onclick=()=>{skin=i;save();shop()}}
+  for(const b of $('box').querySelectorAll('[data-s]')){const i=+b.dataset.s;on(b.querySelector('canvas'),240,140,()=>{X.scale(2,2);X.fillStyle='#ffdcea';X.fillRect(0,0,120,70);const k=skin,p=COL;skin=i;COL=BASE;topBus({mode:'way',z:1.2,len:2,c:8,px:32,py:37,ang:0,id:-2});sideBus({mode:'road',c:10,px:82,fill:0,cap:1,py:0,at:44});skin=k;COL=p});b.onclick=()=>{skin=i;save();shop()}}
   for(const b of $('box').querySelectorAll('[data-f]')){const i=+b.dataset.f;on(b.querySelector('canvas'),240,160,()=>{X.fillStyle='#ffd3e4';X.fillRect(0,0,240,160);X.scale(1.6,1.6);X.fillStyle='#fff';X.beginPath();X.roundRect(34,12,392,350,20);X.fill();X.fillStyle='#7fdcea';X.fillRect(50,28,200,200);corners(i)});b.onclick=()=>{frame=i;save();shop()}}
   $('oBack').onclick=()=>{if(S.done===1){pick=diff;album()}else hide()};
 }
 function lose(){
-  beep(220,.3,'sawtooth',.06);beep(160,.4,'sawtooth',.06,.2);
+  [440,370,311,262].forEach((f,i)=>beep(f,.3,'',.13,i*.16));
   show('lose',`<h2>Stau auf der Straße</h2><p>Alle Plätze sind belegt und keiner dieser Busse kommt an seine Farbe.</p><div class="row"><button class="go" id="oUndo">Letzten Zug zurück</button>${S.joker?'<button id="oJoker">Regenbogenbus</button>':''}${S.plus?'<button id="oPlus">+1 Platz</button>':''}<button id="oNew">Neu starten</button></div>`);
   $('oUndo').onclick=undo;$('oNew').onclick=()=>start(level);if(S.plus)$('oPlus').onclick=plus;if(S.joker)$('oJoker').onclick=sendJoker;
 }
 function album(){
   if(overlay&&!['win','album','make','shop'].includes(overlay))return;
-  show('album','<h2>Rekas Sandbilder</h2><p>Gesamt: '+pts(total)+' Punkte</p><div id="diff">'+DIFF.map((d,i)=>`<button data-d="${i}" aria-pressed="${i===pick}">${d.n}</button>`).join('')+`</div><p class="note">${DIFF[pick].t}</p><div id="album">`+PICS.map((p,i)=>`<button data-i="${i}"><canvas></canvas>${esc(p[0])}<span role="img" aria-label="${[0,1,2].filter(d=>won[key(i,d)]).length} von 3 geschafft">${[0,1,2].map(d=>won[key(i,d)]?'♥':'♡').join('')}</span><small>${best[key(i,pick)]?pts(best[key(i,pick)])+' P.':'Noch offen'}</small></button>`).join('')+'<button id="oMake"><i>+</i>Eigenes Foto</button></div><div class="row"><button class="go" id="oClose">Weiterspielen</button><button id="oShop">Sammlung</button>'+(own.length?'<button id="oDel">Eigene löschen</button>':'')+'</div><p class="note" style="margin:14px 0 0">Version '+VERSION+'</p><input type="file" id="fFile" accept="image/*" hidden>');
-  for(const b of $('album').querySelectorAll('[data-i]')){const c=b.querySelector('canvas');paintGrid(c,+b.dataset.i);b.onclick=()=>{diff=pick;start(+b.dataset.i)}}
+  show('album','<h2>Rekas Sandbilder</h2><p>Gesamt: '+pts(total)+' Punkte</p><div id="diff">'+DIFF.map((d,i)=>`<button data-d="${i}" aria-pressed="${i===pick}">${d.n}</button>`).join('')+`</div><p class="note">${DIFF[pick].t}</p><div id="album">`+PICS.map((p,i)=>`<button data-i="${i}"><img alt="" loading="lazy">${esc(p[0])}<span role="img" aria-label="${[0,1,2].filter(d=>won[key(i,d)]).length} von 3 geschafft">${[0,1,2].map(d=>won[key(i,d)]?'♥':'♡').join('')}</span><small>${best[key(i,pick)]?pts(best[key(i,pick)])+' P.':'Noch offen'}</small></button>`).join('')+'<button id="oMake"><i>+</i>Eigenes Foto</button></div><div class="row"><button class="go" id="oClose">Weiterspielen</button><button id="oShop">Sammlung</button>'+(own.length?'<button id="oDel">Eigene löschen</button>':'')+'</div><p class="note" style="margin:14px 0 0">Version '+VERSION+'</p><input type="file" id="fFile" accept="image/*" hidden>');
+  for(const b of $('album').querySelectorAll('[data-i]')){thumb(b.querySelector('img'),+b.dataset.i);b.onclick=()=>{diff=pick;start(+b.dataset.i)}}
   for(const b of $('diff').children)b.onclick=()=>{pick=+b.dataset.d;album();$('diff').children[pick].focus()};
   $('oShop').onclick=shop;
   $('oMake').onclick=()=>$('fFile').click();
@@ -608,46 +678,23 @@ function album(){
 }
 const esc=t=>t.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 /* ---------- own photos ---------- */
-const avg=A=>[0,1,2].map(i=>A.reduce((s,q)=>s+q[i],0)/A.length);
-const near=(q,C,ids)=>{let b=ids[0],m=1e9;for(const k of ids){const d=d2(q,C[k]);if(d<m){m=d;b=k}}return b};
-function toSand(src,wb){ // canvas -> at most ten well separated colours on the sand grid
-  const t=document.createElement('canvas');t.width=W;t.height=H;const x=t.getContext('2d');x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,W,H);x.drawImage(src,0,0,W,H);
-  const d=x.getImageData(0,0,W,H).data,cl=v=>Math.max(0,Math.min(255,v));let g=Array.from({length:W*H},(_,i)=>[d[i*4],d[i*4+1],d[i*4+2]]);
-  if(wb){const Q=[0,1,2].map(q=>{const v=g.map(c=>c[q]).sort((a,b)=>a-b);return[v[W*H*.03|0],Math.max(v[W*H*.93|0],v[W*H*.03|0]+20)]});g=g.map(c=>c.map((v,q)=>cl(v*.38+.62*(12+(v-Q[q][0])/(Q[q][1]-Q[q][0])*225))))}
-  const raw=g;g=raw.map((c,i)=>{const X0=i%W,Y0=i/W|0,N=[];for(let j=-1;j<2;j++)for(let k=-1;k<2;k++)N.push(raw[Math.max(0,Math.min(H-1,Y0+j))*W+Math.max(0,Math.min(W-1,X0+k))]);const m=avg(N);
-    const e=c.map((v,q)=>v+.6*(v-m[q])),l=.299*e[0]+.587*e[1]+.114*e[2];return e.map(v=>cl((l+(v-l)*(wb?1:1.3)-118)*1.1+118))});
-  const L=g.map(lab);let C=[avg(L)];
-  while(C.length<10)C.push(avg(L.map(q=>[Math.min(...C.map(c=>d2(q,c))),q]).sort((a,b)=>b[0]-a[0]).slice(0,40).map(a=>a[1])));
-  let a,ids=C.map((_,k)=>k);
-  for(let n=0;n<20;n++){a=L.map(q=>near(q,C,ids));C=C.map((c,k)=>{const M=L.filter((_,i)=>a[i]===k);return M.length?avg(M):c})}
-  const pal=C.map((_,k)=>{const M=g.filter((_,i)=>a[i]===k);return M.length?avg(M):[0,0,0]}),cnt=C.map((_,k)=>a.filter(v=>v===k).length);
-  ids=ids.filter(k=>cnt[k]>=60);
-  for(;ids.length>1;){let m=[1e9];for(const i of ids)for(const j of ids)if(i<j){const e=Math.sqrt(d2(lab(pal[i]),lab(pal[j])));if(e<m[0])m=[e,i,j]}if(m[0]>=17)break;
-    const [,i,j]=m;pal[i]=pal[i].map((v,q)=>(v*cnt[i]+pal[j][q]*cnt[j])/(cnt[i]+cnt[j]));cnt[i]+=cnt[j];ids=ids.filter(k=>k!==j)}
-  const P=pal.map(lab);a=L.map(q=>near(q,P,ids));
-  if(ids.length>1)for(let pass=0;pass<2;pass++){const seen=new Uint8Array(W*H);for(let i=0;i<W*H;i++)if(!seen[i]){const q=[i],N={};seen[i]=1; // drop specks
-    for(let h=0;h<q.length;h++){const p=q[h],c=p%W;for(const [ok,z] of [[c>0,p-1],[c<W-1,p+1],[p>=W,p-W],[p<W*(H-1),p+W]])if(ok){if(a[z]===a[i]){if(!seen[z]){seen[z]=1;q.push(z)}}else N[a[z]]=(N[a[z]]||0)+1}}
-    if(q.length<3){const v=+Object.keys(N).sort((p,r)=>N[r]-N[p])[0];for(const p of q)a[p]=v}}}
-  ids=ids.filter(k=>a.includes(k));
-  return{pal:spread(ids.map(k=>'#'+pal[k].map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''))),g:a.map(v=>(ids.indexOf(v)+1).toString(16)).join('')};
-}
 function maker(file){
   const im=new Image(),url=URL.createObjectURL(file);
   im.onerror=()=>{URL.revokeObjectURL(url);show('make','<h2>Das ging nicht</h2><p>Dieses Bild kann der Browser nicht öffnen. Nimm am besten ein JPG oder PNG.</p><div class="row"><button class="go" id="oBack">Zurück</button></div>');$('oBack').onclick=album};
   im.onload=()=>{
-    show('make','<h2>Eigenes Bild</h2><p class="note">Ausschnitt mit dem Finger oder der Maus verschieben.</p><canvas id="crop" width="800" height="608"></canvas><label class="line">Zoom <input type="range" id="fZoom" min="1" max="5" step="0.02" value="1"></label><canvas id="prev"></canvas><label class="line"><input type="checkbox" id="fWb"> Farbstich entfernen</label><label class="line">Name <input type="text" id="fName" maxlength="18" value="Mein Bild"></label><p class="note" id="msg" role="status">So sieht es als Sand aus. Das Foto bleibt auf diesem Gerät.</p><div class="row"><button class="go" id="oOk">Level erstellen</button><button id="oBack">Abbrechen</button></div>');
+    show('make','<h2>Eigenes Bild</h2><p class="note">Ausschnitt mit dem Finger oder der Maus verschieben.</p><canvas id="crop" width="800" height="608"></canvas><label class="line">Zoom <input type="range" id="fZoom" min="1" max="5" step="0.02" value="1"></label><img id="prev" alt="Vorschau"><div id="cols" role="img" aria-label="Busfarben"></div><label class="line"><input type="checkbox" id="fWb"> Farbstich entfernen</label><label class="line">Name <input type="text" id="fName" maxlength="18" value="Mein Bild"></label><p class="note" id="msg" role="status">So sieht es als Sand aus, darunter die Busfarben. Das Foto bleibt auf diesem Gerät.</p><div class="row"><button class="go" id="oOk">Level erstellen</button><button id="oBack">Abbrechen</button></div>');
     const c=$('crop'),x=c.getContext('2d'),base=Math.max(800/im.width,608/im.height);let cx=im.width/2,cy=im.height*.45,z=1,res,timer,drag=null;
     const paint=()=>{const k=base*z,w=400/k,h=304/k;cx=Math.max(w,Math.min(im.width-w,cx));cy=Math.max(h,Math.min(im.height-h,cy));x.fillStyle='#fff';x.fillRect(0,0,800,608);x.drawImage(im,400-cx*k,304-cy*k,im.width*k,im.height*k);clearTimeout(timer);timer=setTimeout(prev,180)};
-    const prev=()=>{if(!$('prev'))return;res=toSand(c,$('fWb').checked);const v=$('prev');v.width=W*2;v.height=H*2;const y=v.getContext('2d');[...res.g].forEach((h,i)=>{y.fillStyle=res.pal[parseInt(h,16)-1];y.fillRect(i%W*2,(i/W|0)*2,2,2)})};
+    const prev=()=>{if(!$('prev'))return;res=toSand(c,$('fWb').checked);$('prev').src=res.img;$('cols').innerHTML=res.pal.map(c=>`<b style="background:${c}"></b>`).join('')};
     c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]};
     c.onpointermove=e=>{if(!drag)return;const k=base*z*c.clientWidth/800;cx-=(e.clientX-drag[0])/k;cy-=(e.clientY-drag[1])/k;drag=[e.clientX,e.clientY];paint()};
     c.onpointerup=c.onpointercancel=()=>drag=null;
     $('fZoom').oninput=e=>{z=+e.target.value;paint()};$('fWb').onchange=paint;$('oBack').onclick=()=>{URL.revokeObjectURL(url);album()};
     $('oOk').onclick=async()=>{
       clearTimeout(timer);prev();for(const b of $('box').querySelectorAll('button,input'))b.disabled=true;c.onpointerdown=null;
-      const f={n:$('fName').value.trim()||'Mein Bild',id:'e'+Date.now(),...res,lv:[],ok:[4,4,4]},i=PICS.push([f.n,f])-1;
+      const f={n:$('fName').value.trim()||'Mein Bild',id:'e'+Date.now(),...res,lv:[],ok:[5,5,5]},i=PICS.push([f.n,f])-1;
       for(let d=0;d<3;d++){$('msg').textContent=`Level wird gebaut und probegespielt: ${DIFF[d].n} …`;await new Promise(r=>setTimeout(r,30));f.lv[d]=await tune(i,d,0)}
-      if(f.lv.some(v=>!v)){PICS.pop();delete cache[i];for(const b of $('box').querySelectorAll('button,input'))b.disabled=false;$('msg').textContent='Aus diesem Ausschnitt wird kein lösbares Level. Zoom näher heran oder wähle einen ruhigeren Ausschnitt.';return}
+      if(f.lv.some(v=>!v)){PICS.pop();delete cache[i];delete pix[i];for(const b of $('box').querySelectorAll('button,input'))b.disabled=false;$('msg').textContent='Aus diesem Ausschnitt wird kein lösbares Level. Zoom näher heran oder wähle einen ruhigeren Ausschnitt.';return}
       own.push(f);let kept=true;try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){kept=false}
       URL.revokeObjectURL(url);diff=pick;start(i);
       if(!kept){show('info','<h2>Nur für jetzt</h2><p>Der Browser konnte das Bild nicht speichern. Du kannst es spielen, aber nach dem Neuladen ist es weg.</p><div class="row"><button class="go" id="oBack">Spielen</button></div>');$('oBack').onclick=hide}
@@ -657,22 +704,25 @@ function maker(file){
   im.src=url;
 }
 function remover(){
-  show('album','<h2>Eigene löschen</h2><p>Tippe auf das Bild, das weg soll. Das lässt sich nicht rückgängig machen.</p><div id="album">'+own.map((f,k)=>`<button data-k="${k}"><canvas></canvas>${esc(f.n)}</button>`).join('')+'</div><div class="row"><button class="go" id="oBack">Fertig</button></div>');
+  show('album','<h2>Eigene löschen</h2><p>Tippe auf das Bild, das weg soll. Das lässt sich nicht rückgängig machen.</p><div id="album">'+own.map((f,k)=>`<button data-k="${k}"><img alt="">${esc(f.n)}</button>`).join('')+'</div><div class="row"><button class="go" id="oBack">Fertig</button></div>');
   const at=PICS.length-own.length;
-  for(const b of $('album').children){const k=+b.dataset.k;paintGrid(b.querySelector('canvas'),at+k);b.onclick=()=>{own.splice(k,1);PICS.splice(at+k,1);cache={};try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){}if(level>=at)start(0);own.length?remover():album()}}
+  for(const b of $('album').children){const k=+b.dataset.k;thumb(b.querySelector('img'),at+k);b.onclick=()=>{own.splice(k,1);PICS.splice(at+k,1);cache={};pix={};try{localStorage.setItem('rekas-eigene',JSON.stringify(own))}catch(e){}if(level>=at)start(0);own.length?remover():album()}}
   $('oBack').onclick=album;
 }
 cv.addEventListener('pointerdown',e=>{
   const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*VW,y=(e.clientY-r.top)/r.height*VH;
   const cx=Math.floor((x-LX)/CELL),cy=Math.floor((y-LY)/CELL);
-  const b=S.buses.find(b=>b.mode==='lot'&&cellsOf(b).some(c=>c[0]===cx&&c[1]===cy));if(b)tap(b);
+  let b=S.buses.find(b=>b.mode==='lot'&&cellsOf(b).some(c=>c[0]===cx&&c[1]===cy));
+  if(!b){let m=26;for(const o of S.buses)if(o.mode==='lot'){const [a,z]=mid(o),d=Math.hypot(Math.max(0,Math.abs(x-a)-(o.d%2?CELL:CELL/2)),Math.max(0,Math.abs(y-z)-(o.d%2?CELL/2:CELL)));if(d<m){m=d;b=o}}} // small buses: the nearest one counts
+  if(b)tap(b);
 });
 addEventListener('pointerdown',()=>{try{ac=ac||new AudioContext();ac.resume()}catch(e){}},true);
+addEventListener('click',e=>{const b=e.target.closest?.('button');if(b)beep(b.classList.contains('go')?784:659,.06,'',.08)},true);
 $('bAlbum').onclick=()=>{pick=diff;album()};$('bNew').onclick=()=>start(level);$('bUndo').onclick=undo;$('bPlus').onclick=plus;$('bHint').onclick=hint;$('bJoker').onclick=sendJoker;
 addEventListener('pagehide',keepGame);document.addEventListener('visibilitychange',()=>{if(document.hidden)keepGame()});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{}); // offline play
 $('bSnd').onclick=()=>{sound=!sound;save();hud()};
-window.sandbus={sendJoker,jokers,DRAWN,get film(){return film},hint,shop,keepGame,setTotal:v=>{total=v;save()},get hintId(){return hintId},spread,lab,rgb,setLv:(i,v)=>PICS[i][1].lv=v,PICS,solvable,tune,toSand,maker,DIFF,setDiff:d=>diff=d,setSeed:v=>SEED=v,exposed,plus,start,tap,tick,build,get S(){return S},inUse,wayOut,occNow}; // for tests
+window.sandbus={careless,thoughtful,fresh,picture,FAM,silent,rng,pixels,sendJoker,jokers,DRAWN,get film(){return film},hint,shop,keepGame,setTotal:v=>{total=v;save()},get hintId(){return hintId},spread,lab,rgb,setLv:(i,v)=>PICS[i][1].lv=v,PICS,solvable,tune,toSand,maker,DIFF,setDiff:d=>diff=d,setSeed:v=>SEED=v,exposed,plus,start,tap,tick,build,get S(){return S},inUse,wayOut,occNow}; // for tests
 size();if(resume())toast('Dein Spiel geht weiter.');else start(level);if(first)album();requestAnimationFrame(loop);
 }
 </script></body></html>

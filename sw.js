@@ -1,5 +1,5 @@
 // Offline-Modus: online immer die neue Version, ohne Netz die zuletzt geladene.
-const C='rekas-sandbus-v1',BASE=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
+const C='rekas-sandbus-v2',BASE=['./','index.html','bilder.js','manifest.webmanifest','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(BASE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('rekas-sandbus-')&&n!==C).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
